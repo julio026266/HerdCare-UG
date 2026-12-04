@@ -1,17 +1,47 @@
 # HerdCare UG
 
-A Flutter app that connects livestock farmers in Uganda with veterinarians.
+A Flutter app that connects livestock farmers, their workers and veterinarians in Uganda.
 
-- **Farmers** keep animal records, log births and deaths, and report sick animals.
-- **Veterinarians** sign up, wait for approval, then take and resolve farmers' cases.
-- **Admins** (hidden login: tap the start screen 9 times quickly) approve vets and assign cases.
+- **Farm owners** add farms and animals (cattle, goats, sheep, broilers, layers, pigs,
+  rabbits, dogs, cats), keep records, track money and add workers.
+- **Today screen**: greeting, district disease alerts, cows to milk and litres expected,
+  broiler batch day, animals due to give birth, and the day's tasks with one-tap DONE.
+- **Health schedules** are created automatically when an animal is added
+  (e.g. broiler vaccines on day 1, 7, 14 and 21; FMD and lumpy skin for cattle; PPR for
+  goats and sheep; rabies for dogs and cats; deworming). Recording a pregnancy sets the
+  due date, a birth adds piglet iron injection or rabbit weaning, and a treatment adds a
+  "check in 3 days" reminder.
+- **Workers** see the farm's animals and tasks (not money), tick tasks DONE and can add a photo.
+- **Emergency** red button sends the case with GPS location to approved vets and lists
+  vets to call, nearest district first.
+- **Money**: sales and costs per farm, monthly profit or loss, and a 6-month report to
+  copy for a SACCO or bank.
+- **Veterinarians** sign up, wait for approval, see emergencies first with the animal's
+  history, call the farmer, open the location in maps, and post disease alerts.
+- **Admins** (hidden login: tap the start screen 9 times quickly) approve vets, assign
+  cases and manage disease alerts.
 
 The backend is [Supabase](https://supabase.com) (project `frhfutoahxoxvgbahymj`).
 
+## Code layout
+
+```
+lib/main.dart              start screen, login / sign-up, role routing
+lib/common.dart            shared helpers (formatting, dialogs, GPS, camera, calls)
+lib/admin_dashboard.dart
+lib/vet_dashboard.dart
+lib/farm/farm_home.dart    farm picker and bottom tabs
+lib/farm/today_tab.dart    the morning screen
+lib/farm/animals_tab.dart  animals list and one animal's records
+lib/farm/money_tab.dart
+lib/farm/alerts_tab.dart
+lib/farm/farm_tab.dart     farm details, location, workers, work done
+lib/farm/emergency_screen.dart
+```
+
 ## Run the app
 
-This repository holds the app code (`lib/`, `pubspec.yaml`) and the database
-migrations (`supabase/migrations/`). Generate the platform folders once, then run:
+Generate the platform folders once, then run:
 
 ```bash
 flutter create . --project-name herdcare --platforms android,ios,web
@@ -19,19 +49,53 @@ flutter pub get
 flutter run
 ```
 
-`flutter create .` keeps the existing `lib/main.dart` and `pubspec.yaml`.
+`flutter create .` keeps the existing `lib/` files and `pubspec.yaml`.
 
-For Android release builds, make sure `android/app/src/main/AndroidManifest.xml`
-contains:
+### Android setup
+
+In `android/app/src/main/AndroidManifest.xml`, directly inside `<manifest>`:
 
 ```xml
 <uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+<queries>
+  <intent>
+    <action android:name="android.intent.action.DIAL" />
+    <data android:scheme="tel" />
+  </intent>
+  <intent>
+    <action android:name="android.intent.action.VIEW" />
+    <data android:scheme="https" />
+  </intent>
+</queries>
+```
+
+In `android/app/build.gradle` (or `build.gradle.kts`) set `compileSdk = 35` and
+`minSdk = 24`.
+
+### iOS setup
+
+In `ios/Runner/Info.plist`:
+
+```xml
+<key>NSLocationWhenInUseUsageDescription</key>
+<string>HerdCare sends your location to the vet in an emergency.</string>
+<key>NSCameraUsageDescription</key>
+<string>Take a photo when a farm task is done.</string>
 ```
 
 ## Database
 
 The schema is in `supabase/migrations/` and is already applied to the Supabase project.
-To work with it from your computer:
+
+Tables: `profiles`, `farms`, `farm_workers`, `animals`, `animal_records`, `tasks`,
+`schedule_templates`, `farm_transactions`, `disease_alerts`, `cases`, plus private storage
+buckets `farm-photos` and `animal-photos`. Row level security is on for every table.
+
+The default health schedules live in `schedule_templates`. Admins can change them in the
+Supabase Table Editor (for example the PPR or FMD repeat interval) and new animals will
+use the new schedule.
 
 ```bash
 npx supabase login
@@ -39,19 +103,22 @@ npx supabase link --project-ref frhfutoahxoxvgbahymj
 npx supabase migration list
 ```
 
-Tables: `profiles`, `animals`, `cases`, `animal_events`, plus a private
-`animal-photos` storage bucket. Row level security is on for every table.
-
 ### Making the first admin
 
-Sign up in the app as a farmer, then run this in the Supabase SQL Editor:
+Sign up in the app, then run this in the Supabase SQL Editor:
 
 ```sql
 update profiles set role = 'admin'
 where id = (select id from auth.users where email = 'your@email.com');
 ```
 
+## Planned next
+
+Offline use without network, Luganda / Runyankole voice input, finding an animal from a
+photo of its ear tag, video calls with vets, drug-shop stock, a disease map, and 6am push
+reminders.
+
 ## Keys
 
-`lib/main.dart` contains the Supabase **publishable** key, which is safe to ship in
-an app. Never commit the `service_role` / secret key or your database password.
+`lib/main.dart` contains the Supabase **publishable** key, which is safe to ship in an app.
+Never commit a secret / service_role key or your database password.

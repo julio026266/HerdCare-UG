@@ -11,6 +11,9 @@ dependencies:
     sdk: flutter
   # Pinned to the stable 2.x line. v3 is still a pre-release with breaking changes.
   supabase_flutter: 2.18.3
+  geolocator: 14.1.2      # GPS for emergencies and farm location
+  url_launcher: 6.3.3     # call vets, open maps
+  image_picker: 1.2.4     # photos when a task is done
 
 dev_dependencies:
   flutter_test:

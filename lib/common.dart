@@ -1,0 +1,453 @@
+// Shared helpers for HerdCare UG.
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'main.dart' show StartScreen;
+
+SupabaseClient get db => Supabase.instance.client;
+String get myId => db.auth.currentUser!.id;
+
+typedef Json = Map<String, dynamic>;
+
+// ---------------------------------------------------------------- messages
+
+void showMsg(BuildContext context, String text) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+}
+
+String errorText(Object e) {
+  if (e is AuthException) return e.message;
+  if (e is PostgrestException) return e.message;
+  if (e is StorageException) return e.message;
+  return 'Something went wrong. Check your internet and try again.';
+}
+
+/// Runs a database action, shows [done] or the error, and returns true on success.
+Future<bool> runAction(BuildContext context, Future<void> Function() action, [String? done]) async {
+  try {
+    await action();
+    if (context.mounted && done != null) showMsg(context, done);
+    return true;
+  } catch (e) {
+    if (context.mounted) showMsg(context, errorText(e));
+    return false;
+  }
+}
+
+Future<void> signOut(BuildContext context) async {
+  await db.auth.signOut();
+  if (!context.mounted) return;
+  Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => const StartScreen()),
+    (_) => false,
+  );
+}
+
+Widget logoutButton(BuildContext context) => IconButton(
+      tooltip: 'Log out',
+      icon: const Icon(Icons.logout),
+      onPressed: () => signOut(context),
+    );
+
+// ---------------------------------------------------------------- formatting
+
+String isoDate(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+DateTime get today {
+  final n = DateTime.now();
+  return DateTime(n.year, n.month, n.day);
+}
+
+String get todayIso => isoDate(today);
+
+String fmtDate(String? iso) {
+  if (iso == null) return '';
+  final d = DateTime.parse(iso).toLocal();
+  return '${d.day}/${d.month}/${d.year}';
+}
+
+int daysFromToday(String isoDay) => DateTime.parse(isoDay).difference(today).inDays;
+
+String ugx(num? v) {
+  final n = (v ?? 0).round();
+  final s = n.abs().toString();
+  final b = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+    b.write(s[i]);
+  }
+  return '${n < 0 ? '-' : ''}UGX $b';
+}
+
+String numText(num? v) {
+  if (v == null) return '';
+  return v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
+}
+
+String nameOf(dynamic person, [String fallback = 'Unknown']) =>
+    (person is Map && person['full_name'] != null && '${person['full_name']}'.isNotEmpty)
+        ? person['full_name'] as String
+        : fallback;
+
+String firstName(dynamic person) => nameOf(person, 'farmer').split(' ').first;
+
+String animalLabel(dynamic a) {
+  if (a is! Map) return 'Animal removed';
+  if (isFlock(a['species'] as String?)) return '${a['flock_size']} ${a['species']} (${a['tag']})';
+  return '${a['species']} - ${a['tag']}';
+}
+
+String greeting() {
+  final h = DateTime.now().hour;
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+// ---------------------------------------------------------------- species
+
+const addableSpecies = ['Cattle', 'Goat', 'Sheep', 'Broilers', 'Layers', 'Pig', 'Rabbit', 'Dog', 'Cat'];
+
+bool isFlock(String? species) => species == 'Broilers' || species == 'Layers' || species == 'Poultry';
+
+String plural(String species, int n) {
+  if (n == 1 || isFlock(species)) return species;
+  return switch (species) {
+    'Cattle' => 'Cattle',
+    'Sheep' => 'Sheep',
+    'Goat' => 'Goats',
+    'Pig' => 'Pigs',
+    'Rabbit' => 'Rabbits',
+    'Dog' => 'Dogs',
+    'Cat' => 'Cats',
+    _ => species,
+  };
+}
+
+String birthWord(String? species) => switch (species) {
+      'Cattle' => 'calve',
+      'Goat' => 'kid',
+      'Sheep' => 'lamb',
+      'Pig' => 'farrow',
+      'Rabbit' => 'kindle',
+      _ => 'give birth',
+    };
+
+String birthNoun(String? species) => switch (species) {
+      'Cattle' => 'Calving',
+      'Goat' => 'Kidding',
+      'Sheep' => 'Lambing',
+      'Pig' => 'Farrowing',
+      'Rabbit' => 'Kindling',
+      _ => 'Birth',
+    };
+
+IconData speciesIcon(String? s) => switch (s) {
+      'Broilers' || 'Layers' || 'Poultry' => Icons.egg_alt,
+      'Dog' || 'Cat' => Icons.pets,
+      _ => Icons.grass,
+    };
+
+class RecordType {
+  final String key;
+  final String label;
+  final String? unit; // shows a number field when not null
+  final bool product; // shows a product / drug field
+  const RecordType(this.key, this.label, {this.unit, this.product = false});
+}
+
+List<RecordType> recordTypesFor(String? species) {
+  const vacc = RecordType('vaccination', 'Vaccination', product: true);
+  const dew = RecordType('deworming', 'Deworming', product: true);
+  const treat = RecordType('treatment', 'Treatment given', product: true);
+  const weight = RecordType('weight', 'Weight', unit: 'kg');
+  const death = RecordType('death', 'Death');
+  const note = RecordType('note', 'Note');
+  final birth = RecordType('birth', birthNoun(species), unit: 'born');
+  const preg = RecordType('pregnancy', 'Served / mated (pregnancy)');
+  return switch (species) {
+    'Cattle' => [const RecordType('milk', 'Milk', unit: 'litres'), preg, birth, vacc, dew, treat, weight, death, note],
+    'Goat' || 'Sheep' => [preg, birth, dew, vacc, treat, weight, death, note],
+    'Broilers' => [const RecordType('mortality', 'Mortality (deaths)', unit: 'birds'),
+        const RecordType('feed', 'Feed used', unit: 'kg', product: true), const RecordType('weight', 'Average weight', unit: 'kg'), vacc, note],
+    'Layers' || 'Poultry' => [const RecordType('eggs', 'Eggs collected', unit: 'eggs'),
+        const RecordType('feed', 'Feed used', unit: 'kg', product: true), const RecordType('mortality', 'Mortality (deaths)', unit: 'birds'), vacc, dew, note],
+    'Pig' => [preg, RecordType('birth', 'Farrowing', unit: 'piglets born'),
+        const RecordType('iron_injection', 'Iron injection', product: true), dew, treat, weight, death, note],
+    'Rabbit' => [preg, RecordType('birth', 'Kindling', unit: 'kits born'), const RecordType('weaning', 'Weaning'), dew, treat, weight, death, note],
+    _ => [vacc, dew, const RecordType('washing', 'Washing'), treat, weight, death, note],
+  };
+}
+
+String recordLabel(String type, String? species) {
+  for (final t in recordTypesFor(species)) {
+    if (t.key == type) return t.label;
+  }
+  return switch (type) {
+    'milk' => 'Milk',
+    'eggs' => 'Eggs collected',
+    'iron_injection' => 'Iron injection',
+    _ => type[0].toUpperCase() + type.substring(1),
+  };
+}
+
+// ---------------------------------------------------------------- dialogs
+
+Future<DateTime?> pickDate(BuildContext context, DateTime initial) => showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2015),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+
+Future<bool> confirm(BuildContext context, String title, String message, {String ok = 'Yes'}) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ok)),
+      ],
+    ),
+  );
+  return r == true;
+}
+
+/// Simple form dialog. Returns field values by key, or null when cancelled.
+Future<Map<String, String>?> formDialog(
+  BuildContext context, {
+  required String title,
+  required List<({String key, String label, String initial, TextInputType type})> fields,
+  String ok = 'Save',
+}) async {
+  final ctrls = {for (final f in fields) f.key: TextEditingController(text: f.initial)};
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final f in fields)
+            TextField(
+              controller: ctrls[f.key],
+              keyboardType: f.type,
+              decoration: InputDecoration(labelText: f.label),
+            ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ok)),
+      ],
+    ),
+  );
+  final out = r == true ? {for (final e in ctrls.entries) e.key: e.value.text.trim()} : null;
+  for (final c in ctrls.values) {
+    c.dispose();
+  }
+  return out;
+}
+
+({String key, String label, String initial, TextInputType type}) field(String key, String label,
+        {String initial = '', TextInputType type = TextInputType.text}) =>
+    (key: key, label: label, initial: initial, type: type);
+
+// ---------------------------------------------------------------- phone, maps, GPS, camera
+
+Future<void> callPhone(BuildContext context, String? phone) async {
+  if (phone == null || phone.trim().isEmpty) {
+    showMsg(context, 'No phone number saved');
+    return;
+  }
+  final ok = await launchUrl(Uri(scheme: 'tel', path: phone.replaceAll(' ', '')));
+  if (!ok && context.mounted) showMsg(context, 'Could not open the phone app');
+}
+
+Future<void> openMap(BuildContext context, num lat, num lng) async {
+  final ok = await launchUrl(
+    Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng'),
+    mode: LaunchMode.externalApplication,
+  );
+  if (!ok && context.mounted) showMsg(context, 'Could not open maps');
+}
+
+/// Current GPS position, or null with a reason shown to the user.
+Future<Position?> currentPosition(BuildContext context) async {
+  try {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      if (context.mounted) showMsg(context, 'Turn on location (GPS) to send your position');
+      return null;
+    }
+    var p = await Geolocator.checkPermission();
+    if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
+    if (p == LocationPermission.denied || p == LocationPermission.deniedForever) {
+      if (context.mounted) showMsg(context, 'Location permission was not given');
+      return null;
+    }
+    return await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: Duration(seconds: 20),
+      ),
+    );
+  } catch (_) {
+    if (context.mounted) showMsg(context, 'Could not get your location');
+    return null;
+  }
+}
+
+/// Takes a photo and uploads it to '<farm id>/<folder>/<name>.jpg'. Returns the storage path.
+Future<String?> takeAndUploadPhoto(BuildContext context, String farmId, String folder) async {
+  try {
+    final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 60, maxWidth: 1280);
+    if (x == null) return null;
+    final bytes = await x.readAsBytes();
+    final path = '$farmId/$folder/${DateTime.now().millisecondsSinceEpoch}.jpg';
+    await db.storage.from('farm-photos').uploadBinary(
+          path,
+          bytes,
+          fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true),
+        );
+    return path;
+  } catch (e) {
+    if (context.mounted) showMsg(context, errorText(e));
+    return null;
+  }
+}
+
+class StoragePhoto extends StatelessWidget {
+  final String path;
+  final double size;
+  const StoragePhoto(this.path, {super.key, this.size = 56});
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String>(
+      future: db.storage.from('farm-photos').createSignedUrl(path, 3600),
+      builder: (context, snap) => ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: snap.hasData
+              ? Image.network(snap.data!, fit: BoxFit.cover)
+              : const ColoredBox(color: Color(0xFFE0E0E0)),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> copyText(BuildContext context, String text, String done) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) showMsg(context, done);
+}
+
+// ---------------------------------------------------------------- disease alerts
+
+const alertColors = {
+  'danger': Color(0xFFB3261E),
+  'warning': Color(0xFFB26A00),
+  'info': Color(0xFF386A20),
+};
+
+Widget alertCard(Json a, {Widget? trailing}) {
+  final c = alertColors[a['severity']] ?? alertColors['warning']!;
+  final where = [a['location'], a['district']].where((x) => x != null && '$x'.isNotEmpty).join(', ');
+  return Card(
+    color: c.withValues(alpha: 0.08),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: c.withValues(alpha: 0.5)),
+    ),
+    child: ListTile(
+      leading: Icon(Icons.warning_amber_rounded, color: c),
+      title: Text('${a['disease']} - $where', style: TextStyle(color: c, fontWeight: FontWeight.w600)),
+      subtitle: Text([
+        if (a['advice'] != null && '${a['advice']}'.isNotEmpty) a['advice'],
+        'Posted ${fmtDate(a['created_at'] as String?)}',
+      ].join('\n')),
+      isThreeLine: a['advice'] != null && '${a['advice']}'.isNotEmpty,
+      trailing: trailing,
+    ),
+  );
+}
+
+/// Admins and approved vets post a district disease alert.
+Future<bool> postAlertDialog(BuildContext context) async {
+  String severity = 'danger';
+  final disease = TextEditingController();
+  final district = TextEditingController();
+  final location = TextEditingController();
+  final advice = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setD) => AlertDialog(
+        title: const Text('Post disease alert'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: disease, decoration: const InputDecoration(labelText: 'Disease (e.g. Anthrax, FMD)')),
+            TextField(controller: district, decoration: const InputDecoration(labelText: 'District (e.g. Lyantonde)')),
+            TextField(controller: location, decoration: const InputDecoration(labelText: 'Sub-county / village')),
+            TextField(
+              controller: advice,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: 'Advice (e.g. Do not buy animals from here this week)'),
+            ),
+            const SizedBox(height: 8),
+            DropdownButton<String>(
+              isExpanded: true,
+              value: severity,
+              items: const [
+                DropdownMenuItem(value: 'danger', child: Text('Danger')),
+                DropdownMenuItem(value: 'warning', child: Text('Warning')),
+                DropdownMenuItem(value: 'info', child: Text('Information')),
+              ],
+              onChanged: (v) => setD(() => severity = v!),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Post')),
+        ],
+      ),
+    ),
+  );
+  var posted = false;
+  if (ok == true && context.mounted) {
+    if (disease.text.trim().isEmpty || district.text.trim().isEmpty) {
+      showMsg(context, 'Disease and district are needed');
+    } else {
+      posted = await runAction(
+        context,
+        () async => await db.from('disease_alerts').insert({
+          'disease': disease.text.trim(),
+          'district': district.text.trim(),
+          'location': location.text.trim(),
+          'advice': advice.text.trim(),
+          'severity': severity,
+        }),
+        'Alert posted',
+      );
+    }
+  }
+  for (final c in [disease, district, location, advice]) {
+    c.dispose();
+  }
+  return posted;
+}
+
+// Case query with the animal, farmer and vet attached.
+const caseColumns = 'id, signs, status, created_at, vet_id, farmer_id, is_emergency, lat, lng, location_text, '
+    'animal:animals(id, species, tag, breed, sex, birth_date, due_date, flock_size), '
+    'farmer:profiles!cases_farmer_id_fkey(full_name, phone, district), '
+    'vet:profiles!cases_vet_id_fkey(full_name, phone)';

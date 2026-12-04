@@ -1,0 +1,373 @@
+import 'package:flutter/material.dart';
+
+import '../common.dart';
+import 'emergency_screen.dart';
+
+/// The morning screen: greeting, district alerts, herd summary and today's tasks.
+class TodayTab extends StatefulWidget {
+  final Json farm;
+  final Json profile;
+  final bool isOwner;
+  const TodayTab({super.key, required this.farm, required this.profile, required this.isOwner});
+
+  @override
+  State<TodayTab> createState() => _TodayTabState();
+}
+
+class _Group {
+  final String title;
+  final String due;
+  final List<Json> tasks;
+  _Group(this.title, this.due, this.tasks);
+}
+
+class _TodayTabState extends State<TodayTab> {
+  List<Json> _tasks = [];
+  List<Json> _animals = [];
+  List<Json> _milk = [];
+  List<Json> _eggs = [];
+  List<Json> _alerts = [];
+  List<Json> _workers = [];
+  bool _loading = true;
+
+  String get _farmId => widget.farm['id'] as String;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final weekAhead = isoDate(today.add(const Duration(days: 7)));
+    final weekAgo = isoDate(today.subtract(const Duration(days: 7)));
+    try {
+      final tasks = await db
+          .from('tasks')
+          .select('*, animal:animals(id, species, tag, flock_size, birth_date)')
+          .eq('farm_id', _farmId)
+          .eq('status', 'pending')
+          .lte('due_date', weekAhead)
+          .order('due_date');
+      final animals = await db
+          .from('animals')
+          .select('id, species, tag, sex, flock_size, birth_date, due_date')
+          .eq('farm_id', _farmId)
+          .eq('status', 'active');
+      final prod = await db
+          .from('animal_records')
+          .select('record_type, quantity, record_date')
+          .eq('farm_id', _farmId)
+          .inFilter('record_type', ['milk', 'eggs'])
+          .gte('record_date', weekAgo);
+      final alerts = await db.from('disease_alerts').select().eq('active', true).order('created_at', ascending: false);
+      List<Json> workers = [];
+      if (widget.isOwner) {
+        workers = await db
+            .from('farm_workers')
+            .select('worker_id, worker:profiles!farm_workers_worker_id_fkey(full_name)')
+            .eq('farm_id', _farmId);
+      }
+      if (!mounted) return;
+      final district = '${widget.farm['district'] ?? widget.profile['district'] ?? ''}'.toLowerCase();
+      setState(() {
+        _tasks = tasks;
+        _animals = animals;
+        _milk = prod.where((r) => r['record_type'] == 'milk').toList();
+        _eggs = prod.where((r) => r['record_type'] == 'eggs').toList();
+        _alerts = alerts.where((a) => '${a['district']}'.toLowerCase() == district).toList();
+        _workers = workers;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      showMsg(context, errorText(e));
+    }
+  }
+
+  // ---------------------------------------------------------------- actions
+
+  Future<void> _finish(_Group g, String status, {bool photo = false}) async {
+    String? path;
+    if (photo) {
+      path = await takeAndUploadPhoto(context, _farmId, 'tasks');
+      if (path == null) return;
+    }
+    if (!mounted) return;
+    final ids = [for (final t in g.tasks) t['id']];
+    final ok = await runAction(
+      context,
+      () async => await db
+          .from('tasks')
+          .update({'status': status, if (path != null) 'photo_path': path})
+          .inFilter('id', ids),
+      status == 'done' ? 'Done: ${g.title}' : 'Skipped: ${g.title}',
+    );
+    if (ok) await _load();
+  }
+
+  Future<void> _recordProduction(String type) async {
+    final isMilk = type == 'milk';
+    final r = await formDialog(context, title: isMilk ? "Today's milk" : "Today's eggs", fields: [
+      field('qty', isMilk ? 'Total litres today' : 'Eggs collected today', type: TextInputType.number),
+      field('notes', 'Notes (optional)'),
+    ]);
+    if (r == null || !mounted) return;
+    final qty = num.tryParse(r['qty'] ?? '');
+    if (qty == null) {
+      showMsg(context, 'Enter a number');
+      return;
+    }
+    final ok = await runAction(
+      context,
+      () async => await db.from('animal_records').insert({
+        'farm_id': _farmId,
+        'record_type': type,
+        'quantity': qty,
+        'unit': isMilk ? 'litres' : 'eggs',
+        'notes': r['notes'],
+        'created_by': myId,
+      }),
+      'Saved',
+    );
+    if (ok) await _load();
+  }
+
+  Future<void> _addTask() async {
+    final title = TextEditingController();
+    DateTime due = today;
+    String? assignee;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('New task'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: title, decoration: const InputDecoration(labelText: 'What needs doing?')),
+            const SizedBox(height: 8),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('Due ${fmtDate(isoDate(due))}'),
+              trailing: const Icon(Icons.calendar_month),
+              onTap: () async {
+                final d = await pickDate(ctx, due);
+                if (d != null) setD(() => due = d);
+              },
+            ),
+            if (_workers.isNotEmpty)
+              DropdownButton<String?>(
+                isExpanded: true,
+                value: assignee,
+                hint: const Text('Assign to (optional)'),
+                items: [
+                  const DropdownMenuItem<String?>(value: null, child: Text('Anyone')),
+                  for (final w in _workers)
+                    DropdownMenuItem<String?>(value: w['worker_id'] as String, child: Text(nameOf(w['worker']))),
+                ],
+                onChanged: (v) => setD(() => assignee = v),
+              ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add')),
+          ],
+        ),
+      ),
+    );
+    final text = title.text.trim();
+    title.dispose();
+    if (ok != true || text.isEmpty || !mounted) return;
+    final saved = await runAction(
+      context,
+      () async => await db.from('tasks').insert({
+        'farm_id': _farmId,
+        'title': text,
+        'due_date': isoDate(due),
+        'assigned_to': assignee,
+      }),
+      'Task added',
+    );
+    if (saved) await _load();
+  }
+
+  // ---------------------------------------------------------------- summary helpers
+
+  List<_Group> _group(Iterable<Json> tasks) {
+    final map = <String, _Group>{};
+    for (final t in tasks) {
+      final key = '${t['title']}|${t['due_date']}';
+      map.putIfAbsent(key, () => _Group(t['title'] as String, t['due_date'] as String, [])).tasks.add(t);
+    }
+    return map.values.toList();
+  }
+
+  String _groupSubtitle(_Group g) {
+    final animals = [for (final t in g.tasks) t['animal']].whereType<Map>().toList();
+    if (animals.isEmpty) {
+      final who = g.tasks.first['assigned_to'];
+      final w = _workers.where((x) => x['worker_id'] == who);
+      return w.isEmpty ? 'Farm task' : 'For ${nameOf(w.first['worker'])}';
+    }
+    if (animals.length == 1) {
+      final a = animals.first;
+      if (a['species'] == 'Broilers' && a['birth_date'] != null) {
+        return '${animalLabel(a)} - Day ${1 - daysFromToday(a['birth_date'] as String)}';
+      }
+      return animalLabel(a);
+    }
+    final bySpecies = <String, int>{};
+    for (final a in animals) {
+      final s = a['species'] as String;
+      bySpecies[s] = (bySpecies[s] ?? 0) + (isFlock(s) ? (a['flock_size'] as int? ?? 1) : 1);
+    }
+    return bySpecies.entries.map((e) => '${e.value} ${plural(e.key, e.value)}').join(', ');
+  }
+
+  double? _expectedPerDay(List<Json> rows) {
+    final byDay = <String, num>{};
+    for (final r in rows) {
+      if (r['record_date'] == todayIso) continue;
+      byDay[r['record_date'] as String] = (byDay[r['record_date']] ?? 0) + ((r['quantity'] as num?) ?? 0);
+    }
+    if (byDay.isEmpty) return null;
+    return byDay.values.fold<num>(0, (a, b) => a + b) / byDay.length;
+  }
+
+  num _todayTotal(List<Json> rows) =>
+      rows.where((r) => r['record_date'] == todayIso).fold<num>(0, (a, r) => a + ((r['quantity'] as num?) ?? 0));
+
+  // ---------------------------------------------------------------- UI
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+
+    final dueNow = _tasks.where((t) => daysFromToday(t['due_date'] as String) <= 0 && t['task_type'] != 'birth_due');
+    final upcoming = _tasks.where((t) => daysFromToday(t['due_date'] as String) > 0 && t['task_type'] != 'birth_due');
+    final births = _tasks.where((t) => t['task_type'] == 'birth_due').toList();
+    final cows = _animals.where((a) => a['species'] == 'Cattle' && a['sex'] == 'female').length;
+    final layers = _animals.where((a) => a['species'] == 'Layers' || a['species'] == 'Poultry').toList();
+    final broilers = _animals.where((a) => a['species'] == 'Broilers' && a['birth_date'] != null).toList();
+    final milkExp = _expectedPerDay(_milk);
+    final eggExp = _expectedPerDay(_eggs);
+
+    final summary = <Widget>[
+      if (cows > 0)
+        _summaryTile(Icons.water_drop_outlined, '$cows cows to milk',
+            '${milkExp == null ? 'Record milk to see what to expect' : 'About ${numText(milkExp)} L expected'}'
+                ' | Today: ${numText(_todayTotal(_milk))} L',
+            action: TextButton(onPressed: () => _recordProduction('milk'), child: const Text('Record'))),
+      if (layers.isNotEmpty)
+        _summaryTile(Icons.egg_outlined, '${layers.fold<int>(0, (s, a) => s + (a['flock_size'] as int? ?? 0))} layers',
+            '${eggExp == null ? 'Record eggs to see what to expect' : 'About ${eggExp.round()} eggs expected'}'
+                ' | Today: ${numText(_todayTotal(_eggs))}',
+            action: TextButton(onPressed: () => _recordProduction('eggs'), child: const Text('Record'))),
+      for (final b in broilers)
+        _summaryTile(Icons.egg_alt_outlined, '${b['flock_size']} Broilers (${b['tag']})',
+            'Day ${1 - daysFromToday(b['birth_date'] as String)}'),
+      for (final t in births)
+        _summaryTile(
+          Icons.event_available,
+          '${t['animal'] is Map ? animalLabel(t['animal']) : t['title']}',
+          () {
+            final d = daysFromToday(t['due_date'] as String);
+            final verb = birthWord(t['animal'] is Map ? t['animal']['species'] as String? : null);
+            if (d < 0) return 'Was due to $verb ${-d} days ago - record the birth';
+            if (d == 0) return 'Due to $verb TODAY';
+            return 'Due to $verb in $d day${d == 1 ? '' : 's'}';
+          }(),
+        ),
+    ];
+
+    final dueGroups = _group(dueNow);
+    final upGroups = _group(upcoming);
+
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: [
+          Text('${greeting()}, ${firstName(widget.profile)}', style: Theme.of(context).textTheme.headlineSmall),
+          Text(fmtDate(todayIso), style: const TextStyle(color: Colors.black54)),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 56,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+              onPressed: () async {
+                await Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => EmergencyScreen(farm: widget.farm)));
+                await _load();
+              },
+              icon: const Icon(Icons.emergency),
+              label: const Text('EMERGENCY - call a vet now', style: TextStyle(fontSize: 16)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (final a in _alerts) alertCard(a),
+          if (summary.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Card(child: Column(children: summary)),
+          ],
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: Text('Today (${dueGroups.length})',
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+            ),
+            TextButton.icon(onPressed: _addTask, icon: const Icon(Icons.add), label: const Text('Task')),
+          ]),
+          if (dueGroups.isEmpty)
+            const Card(child: ListTile(leading: Icon(Icons.check_circle, color: Colors.green), title: Text('All done for today'))),
+          for (final g in dueGroups) _taskCard(g),
+          if (upGroups.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('Coming up this week', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+            for (final g in upGroups)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.event_outlined),
+                title: Text(g.title),
+                subtitle: Text('${_groupSubtitle(g)} | in ${daysFromToday(g.due)} days'),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryTile(IconData icon, String title, String sub, {Widget? action}) =>
+      ListTile(leading: Icon(icon, color: Colors.green.shade800), title: Text(title), subtitle: Text(sub), trailing: action);
+
+  Widget _taskCard(_Group g) {
+    final late = daysFromToday(g.due) < 0;
+    final product = g.tasks.first['product'];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(g.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+              Text(_groupSubtitle(g)),
+              if (product != null && !g.title.contains('$product'))
+                Text('$product', style: const TextStyle(color: Colors.black54)),
+              if (late)
+                Text('Late by ${-daysFromToday(g.due)} days',
+                    style: TextStyle(color: Colors.red.shade700, fontSize: 12)),
+            ]),
+          ),
+          FilledButton(onPressed: () => _finish(g, 'done'), child: const Text('DONE')),
+          PopupMenuButton<String>(
+            onSelected: (v) => v == 'photo' ? _finish(g, 'done', photo: true) : _finish(g, 'skipped'),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'photo', child: Text('Done + take photo')),
+              PopupMenuItem(value: 'skip', child: Text('Skip / already done')),
+            ],
+          ),
+        ]),
+      ),
+    );
+  }
+}
