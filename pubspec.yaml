@@ -1,0 +1,21 @@
+name: herdcare
+description: HerdCare UG - livestock health app for farmers and veterinarians.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.9.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Pinned to the stable 2.x line. v3 is still a pre-release with breaking changes.
+  supabase_flutter: 2.18.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
