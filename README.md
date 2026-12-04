@@ -2,6 +2,10 @@
 
 A Flutter app that connects livestock farmers, their workers and veterinarians in Uganda.
 
+Three ways in, on the start screen: **Veterinarian**, **My farm**, and a hidden **admin**
+login (tap the start screen 9 times quickly). Farm workers sign in through **My farm**
+and see the farms their owner added them to.
+
 - **Farm owners** add farms and animals (cattle, goats, sheep, broilers, layers, pigs,
   rabbits, dogs, cats), keep records, track money and add workers.
 - **Today screen**: greeting, district disease alerts, cows to milk and litres expected,

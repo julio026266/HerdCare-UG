@@ -95,7 +95,7 @@ class _StartScreenState extends State<StartScreen> {
                   style: TextStyle(fontSize: 28, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 8),
-                Text(tr('For farmers, workers and vets'), textAlign: TextAlign.center),
+                Text(tr('For farmers and vets'), textAlign: TextAlign.center),
                 const SizedBox(height: 40),
                 FilledButton.icon(
                   onPressed: () => _open(Role.vet),
@@ -106,7 +106,7 @@ class _StartScreenState extends State<StartScreen> {
                 OutlinedButton.icon(
                   onPressed: () => _open(Role.farmer),
                   icon: const Icon(Icons.agriculture),
-                  label: Text(tr('My farm (owners and workers)')),
+                  label: Text(tr('My farm')),
                 ),
                 const SizedBox(height: 24),
                 const LanguageSwitch(),

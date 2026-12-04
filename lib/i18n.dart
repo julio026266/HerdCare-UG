@@ -18,9 +18,9 @@ String tr(String en) => lang.value == 'lg' ? (_lg[en] ?? en) : en;
 
 const _lg = <String, String>{
   // start and login
-  'For farmers, workers and vets': "Ku balimi, abakozi n'abasawo b'ebisolo",
+  'For farmers and vets': "Ku balimi n'abasawo b'ebisolo",
   'Veterinarian': "Omusawo w'ebisolo",
-  'My farm (owners and workers)': 'Faamu yange (bannannyini n\'abakozi)',
+  'My farm': 'Faamu yange',
   'Log in': 'Yingira',
   'Log out': 'Fuluma',
   'Create account': 'Kola akawunti',
