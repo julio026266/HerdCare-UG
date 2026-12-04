@@ -329,7 +329,7 @@ class PendingVetScreen extends StatelessWidget {
   }
 }
 
-/// English / Luganda switch.
+/// English / Luganda / Runyankore switch.
 class LanguageSwitch extends StatelessWidget {
   const LanguageSwitch({super.key});
 
@@ -340,7 +340,9 @@ class LanguageSwitch extends StatelessWidget {
         segments: const [
           ButtonSegment(value: 'en', label: Text('English')),
           ButtonSegment(value: 'lg', label: Text('Luganda')),
+          ButtonSegment(value: 'nyn', label: Text('Runyankore')),
         ],
+        showSelectedIcon: false,
         selected: {lang.value},
         onSelectionChanged: (v) => setLanguage(v.first),
       ),

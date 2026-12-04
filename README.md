@@ -79,8 +79,9 @@ with vets and creating farms need internet.
 
 ### Language
 
-English and Luganda (switch on the start screen or the translate button). The Luganda
-text in `lib/i18n.dart` is a first draft and should be checked by a fluent speaker.
+English, Luganda and Runyankore (switch on the start screen or the translate button).
+The Luganda and Runyankore text in `lib/i18n.dart` is a first draft and should be checked
+by fluent speakers. Any word without a translation shows in English.
 
 ## Code layout
 
@@ -176,7 +177,7 @@ where id = (select id from auth.users where email = 'your@email.com');
 
 ## Planned next
 
-Runyankole, Luganda voice input, finding an animal from a
+Luganda / Runyankore voice input, finding an animal from a
 photo of its ear tag, video calls with vets, drug-shop stock, a disease map, and 6am push
 reminders.
 
