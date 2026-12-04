@@ -71,7 +71,7 @@ class _FarmHomeState extends State<FarmHome> {
         page: TodayTab(farm: farm, profile: widget.profile, isOwner: owner)),
       (label: tr('Animals'), icon: Icons.pets, page: AnimalsTab(farm: farm, isOwner: owner)),
       if (owner) (label: tr('Money'), icon: Icons.payments_outlined, page: MoneyTab(farm: farm)),
-      (label: tr('Alerts'), icon: Icons.warning_amber_rounded, page: AlertsTab(farm: farm)),
+      (label: tr('Records'), icon: Icons.assignment_outlined, page: AlertsTab(farm: farm)),
       (label: tr('Farm'), icon: Icons.home_work_outlined,
         page: FarmTab(farm: farm, isOwner: owner, onChanged: _load, onAddFarm: _createFarmDialog)),
     ];

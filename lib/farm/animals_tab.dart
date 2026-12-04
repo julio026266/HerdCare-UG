@@ -179,7 +179,9 @@ class _AnimalsTabState extends State<AnimalsTab> {
                   ),
                 for (final a in shown)
                   ListTile(
-                    leading: CircleAvatar(child: Icon(speciesIcon(a['species'] as String?))),
+                    leading: a['photo_path'] != null
+                        ? StoragePhoto(a['photo_path'] as String, size: 44)
+                        : CircleAvatar(child: Icon(speciesIcon(a['species'] as String?))),
                     title: Text(animalLabel(a)),
                     subtitle: Text([
                       if (a['breed'] != null) a['breed'],
@@ -436,6 +438,20 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
     }
   }
 
+  Future<void> _setPhoto() async {
+    final source = await pickPhotoSource(context);
+    if (source == null || !mounted) return;
+    final path = await takeAndUploadPhoto(context, widget.farm['id'] as String, 'animals',
+        source: source, fileName: _a['id'] as String);
+    if (path == null || !mounted) return;
+    final ok = await runAction(
+      context,
+      () async => await db.from('animals').update({'photo_path': path}).eq('id', _a['id']),
+      tr('Saved'),
+    );
+    if (ok) await _load();
+  }
+
   Future<void> _reportSick() async {
     final r = await formDialog(context, title: 'Report sick animal', ok: 'Send to vets', fields: [
       field('signs', 'Disease signs seen (e.g. not eating, fever)'),
@@ -495,6 +511,27 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(padding: const EdgeInsets.all(16), children: [
+                if (_a['photo_path'] != null)
+                  GestureDetector(
+                    onTap: _setPhoto,
+                    child: StoragePhoto(_a['photo_path'] as String, size: double.infinity, height: 220),
+                  )
+                else
+                  OutlinedButton.icon(
+                    onPressed: _setPhoto,
+                    icon: const Icon(Icons.add_a_photo_outlined),
+                    label: Text(tr('Add photo')),
+                  ),
+                if (_a['photo_path'] != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _setPhoto,
+                      icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                      label: Text(tr('Change photo')),
+                    ),
+                  ),
+                const SizedBox(height: 8),
                 Text([
                   if (_a['breed'] != null) 'Breed: ${_a['breed']}',
                   if (_a['sex'] != null) 'Sex: ${_a['sex']}',

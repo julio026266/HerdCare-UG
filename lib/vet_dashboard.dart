@@ -345,6 +345,10 @@ Future<void> showAnimalHistory(BuildContext context, dynamic a) async {
           controller: scroll,
           padding: const EdgeInsets.all(20),
           children: [
+            if (a['photo_path'] != null) ...[
+              StoragePhoto(a['photo_path'] as String, size: double.infinity, height: 220),
+              const SizedBox(height: 12),
+            ],
             Text(animalLabel(a), style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 8),
             Text([
@@ -417,7 +421,9 @@ class VetFarmScreen extends StatelessWidget {
             Text('Animals (${animals.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
             for (final a in animals)
               ListTile(
-                leading: CircleAvatar(child: Icon(speciesIcon(a['species'] as String?))),
+                leading: a['photo_path'] != null
+                    ? StoragePhoto(a['photo_path'] as String, size: 44)
+                    : CircleAvatar(child: Icon(speciesIcon(a['species'] as String?))),
                 title: Text(animalLabel(a)),
                 subtitle: Text([
                   if (a['breed'] != null) a['breed'],

@@ -4,7 +4,24 @@ import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
 
-/// District disease alerts: the farm's own district first, then the rest of Uganda.
+const _monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// Signs that mean an animal should be checked by a vet. A general guide, not a diagnosis.
+const _signsToWatch = <String, String>{
+  'Fever': 'hot ears and body, shivering, dull',
+  'Not eating or drinking': 'or eating much less than usual',
+  'Drop in milk': 'sudden fall in litres',
+  'Diarrhoea': 'watery or bloody dung',
+  'Coughing or fast breathing': 'nasal discharge, breathing with mouth open',
+  'Lameness or swollen joints': 'not walking well, lying down a lot',
+  'Blisters or sores': 'in the mouth, on the feet or teats (report at once: may be FMD)',
+  'Lumps on the skin': 'round nodules all over the body (may be lumpy skin disease)',
+  'Sudden death': 'do not open or eat the carcass, call a vet (anthrax risk)',
+  'Birds: drop in eggs, twisted necks, many deaths': 'may be Newcastle disease',
+  'Pigs: red-blue skin, high fever, many deaths': 'may be African swine fever: do not move pigs',
+};
+
+/// "Records" tab: farm records (herd, births, deaths, disease signs, sick reports) and disease alerts.
 class AlertsTab extends StatefulWidget {
   final Json farm;
   const AlertsTab({super.key, required this.farm});
@@ -14,9 +31,17 @@ class AlertsTab extends StatefulWidget {
 }
 
 class _AlertsTabState extends State<AlertsTab> {
+  String _view = 'records';
+  String? _species; // births graph filter
   List<Json> _alerts = [];
   List<Json> _cases = [];
+  List<Json> _animals = [];
+  List<Json> _events = [];
   bool _loading = true;
+
+  String get _fid => widget.farm['id'] as String;
+
+  List<DateTime> get _months => List.generate(12, (i) => DateTime(today.year, today.month - 11 + i));
 
   @override
   void initState() {
@@ -25,23 +50,33 @@ class _AlertsTabState extends State<AlertsTab> {
   }
 
   Future<void> _load() async {
+    final since = isoDate(_months.first);
     try {
-      final fid = widget.farm['id'];
       final alerts = await Offline.list(
           'alerts', () => db.from('disease_alerts').select().eq('active', true).order('created_at', ascending: false));
-      final animalIds = await Offline.list('animal-ids-$fid', () => db.from('animals').select('id').eq('farm_id', fid));
+      final animals = await Offline.list('records-animals-$_fid',
+          () => db.from('animals').select('id, species, tag, flock_size, status, sex, photo_path').eq('farm_id', _fid));
+      final events = await Offline.list('records-events-$_fid', () => db
+          .from('animal_records')
+          .select('id, record_type, quantity, record_date, notes, animal_id, animal:animals(species, tag, flock_size)')
+          .eq('farm_id', _fid)
+          .inFilter('record_type', ['birth', 'death', 'mortality'])
+          .gte('record_date', since)
+          .order('record_date', ascending: false));
       List<Json> cases = [];
-      if (animalIds.isNotEmpty) {
-        cases = await Offline.list('farm-cases-$fid', () => db
+      if (animals.isNotEmpty) {
+        cases = await Offline.list('farm-cases-$_fid', () => db
             .from('cases')
             .select(caseColumns)
-            .inFilter('animal_id', [for (final a in animalIds) a['id']])
+            .inFilter('animal_id', [for (final a in animals) a['id']])
             .order('created_at', ascending: false)
             .limit(30));
       }
       if (!mounted) return;
       setState(() {
         _alerts = alerts;
+        _animals = animals;
+        _events = events;
         _cases = cases;
         _loading = false;
       });
@@ -52,52 +87,293 @@ class _AlertsTabState extends State<AlertsTab> {
     }
   }
 
+  // ---------------------------------------------------------------- numbers
+
+  num _qty(Json r) => (r['quantity'] as num?) ?? 1;
+
+  String? _speciesOf(Json r) => r['animal'] is Map ? r['animal']['species'] as String? : null;
+
+  bool _inMonth(Json r, DateTime m) {
+    final d = DateTime.parse(r['record_date'] as String);
+    return d.year == m.year && d.month == m.month;
+  }
+
+  Iterable<Json> get _births =>
+      _events.where((r) => r['record_type'] == 'birth' && (_species == null || _speciesOf(r) == _species));
+
+  Iterable<Json> get _deaths => _events.where((r) => r['record_type'] == 'death' || r['record_type'] == 'mortality');
+
+  Map<String, int> _herdCounts() {
+    final counts = <String, int>{};
+    for (final a in _animals.where((a) => a['status'] == 'active')) {
+      final s = a['species'] as String;
+      counts[s] = (counts[s] ?? 0) + (isFlock(s) ? (a['flock_size'] as int? ?? 1) : 1);
+    }
+    return counts;
+  }
+
+  // ---------------------------------------------------------------- actions
+
+  Future<void> _reportSick() async {
+    final active = _animals.where((a) => a['status'] == 'active').toList();
+    if (active.isEmpty) {
+      showMsg(context, 'Add the animal on the Animals tab first');
+      return;
+    }
+    String animalId = active.first['id'] as String;
+    final signs = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(tr('Report sick animal')),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            DropdownButton<String>(
+              isExpanded: true,
+              value: animalId,
+              items: [for (final a in active) DropdownMenuItem(value: a['id'] as String, child: Text(animalLabel(a)))],
+              onChanged: (v) => setD(() => animalId = v!),
+            ),
+            TextField(
+              controller: signs,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: 'Disease signs seen (e.g. fever, not eating)'),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send to vets')),
+          ],
+        ),
+      ),
+    );
+    final text = signs.text.trim();
+    signs.dispose();
+    if (ok != true || !mounted) return;
+    if (text.isEmpty) {
+      showMsg(context, 'Describe the signs you saw');
+      return;
+    }
+    final saved = await saveOp(
+      context,
+      Offline.insertOp('cases', {'animal_id': animalId, 'signs': text, 'reporter_id': myId}),
+      'Report sent to vets',
+    );
+    if (saved && Offline.online.value) await _load();
+  }
+
+  String _summaryText() {
+    final f = widget.farm;
+    final b = StringBuffer()
+      ..writeln('HerdCare UG - Farm records')
+      ..writeln('Farm: ${f['name']}${f['district'] != null ? ', ${f['district']}' : ''}')
+      ..writeln('Date: ${fmtDate(todayIso)}')
+      ..writeln()
+      ..writeln('Animals now:');
+    _herdCounts().forEach((s, n) => b.writeln('  $n ${plural(s, n)}'));
+    b
+      ..writeln()
+      ..writeln('Last 12 months:')
+      ..writeln('  Births: ${numText(_events.where((r) => r['record_type'] == 'birth').fold<num>(0, (a, r) => a + _qty(r)))}')
+      ..writeln('  Deaths: ${numText(_deaths.fold<num>(0, (a, r) => a + _qty(r)))}')
+      ..writeln('  Sold: ${_animals.where((a) => a['status'] == 'sold').length}')
+      ..writeln()
+      ..writeln('Sick-animal reports:');
+    for (final c in _cases.take(10)) {
+      b.writeln('  ${fmtDate(c['created_at'] as String?)} ${animalLabel(c['animal'])}: ${c['signs']} (${c['status']})');
+    }
+    return b.toString();
+  }
+
+  // ---------------------------------------------------------------- UI
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
-    final district = '${widget.farm['district'] ?? ''}';
-    final mine = _alerts.where((a) => '${a['district']}'.toLowerCase() == district.toLowerCase()).toList();
-    final others = _alerts.where((a) => !mine.contains(a)).toList();
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.all(16), children: [
-        Text(district.isEmpty ? 'Set your farm district on the Farm tab to see local alerts' : 'Alerts in $district',
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-        if (district.isNotEmpty && mine.isEmpty)
-          Card(
-              child: ListTile(
-                  leading: const Icon(Icons.check_circle, color: Colors.green),
-                  title: Text(tr('No disease alerts in your district')))),
-        for (final a in mine) alertCard(a),
-        if (others.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          const Text('Other districts', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-          for (final a in others) alertCard(a),
-        ],
-        const SizedBox(height: 16),
-        Text(tr('My sick-animal reports'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-        if (_cases.isEmpty) const ListTile(title: Text('No reports yet')),
-        for (final c in _cases)
-          ListTile(
-            leading: Icon(
-              c['status'] == 'resolved' ? Icons.check_circle : (c['is_emergency'] == true ? Icons.emergency : Icons.flag),
-              color: c['status'] == 'resolved' ? Colors.green : (c['is_emergency'] == true ? Colors.red : null),
-            ),
-            title: Text('${animalLabel(c['animal'])}: ${c['signs']}'),
-            subtitle: Text(switch (c['status']) {
-              'open' => '${tr('Waiting for a vet')} | ${fmtDate(c['created_at'] as String?)}',
-              'taken' => 'Being handled by ${nameOf(c['vet'], 'a vet')}'
-                  '${c['vet'] is Map && c['vet']['phone'] != null ? ' (${c['vet']['phone']})' : ''}',
-              _ => 'Resolved by ${nameOf(c['vet'], 'a vet')}',
-            }),
-            trailing: c['status'] == 'taken' && c['vet'] is Map
-                ? IconButton(
-                    icon: const Icon(Icons.call),
-                    onPressed: () => callPhone(context, c['vet']['phone'] as String?),
-                  )
-                : null,
+        Center(
+          child: SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: 'records', label: Text(tr('Farm records'))),
+              ButtonSegment(value: 'alerts', label: Text(tr('Disease alerts'))),
+            ],
+            selected: {_view},
+            onSelectionChanged: (v) => setState(() => _view = v.first),
           ),
+        ),
+        const SizedBox(height: 12),
+        ...(_view == 'records' ? _recordsView() : _alertsView()),
       ]),
     );
+  }
+
+  List<Widget> _recordsView() {
+    const h = TextStyle(fontWeight: FontWeight.w600, fontSize: 16);
+    final counts = _herdCounts();
+    final months = _months;
+    final births = [for (final m in months) _births.where((r) => _inMonth(r, m)).fold<num>(0, (a, r) => a + _qty(r))];
+    final maxB = births.fold<num>(0, (a, b) => a > b ? a : b);
+    final birthSpecies = <String>{
+      for (final r in _events.where((r) => r['record_type'] == 'birth'))
+        if (_speciesOf(r) != null) _speciesOf(r)!,
+    }.toList()
+      ..sort();
+    final deaths = _deaths.toList();
+    final deathsThisMonth = deaths.where((r) => _inMonth(r, months.last)).fold<num>(0, (a, r) => a + _qty(r));
+    final deathsYear = deaths.fold<num>(0, (a, r) => a + _qty(r));
+    final sold = _animals.where((a) => a['status'] == 'sold').length;
+
+    return [
+      // herd summary
+      Text(tr('Animals now'), style: h),
+      const SizedBox(height: 6),
+      if (counts.isEmpty) const Text('No animals yet'),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final e in counts.entries) Chip(label: Text('${e.value} ${plural(e.key, e.value)}')),
+        if (sold > 0) Chip(label: Text('$sold sold')),
+      ]),
+      const SizedBox(height: 16),
+
+      // births graph
+      Row(children: [
+        Expanded(child: Text('${tr('Births')} (12 months)', style: h)),
+        if (birthSpecies.isNotEmpty)
+          DropdownButton<String?>(
+            value: _species,
+            hint: const Text('All animals'),
+            items: [
+              const DropdownMenuItem<String?>(value: null, child: Text('All animals')),
+              for (final s in birthSpecies) DropdownMenuItem<String?>(value: s, child: Text(s)),
+            ],
+            onChanged: (v) => setState(() => _species = v),
+          ),
+      ]),
+      SizedBox(
+        height: 150,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          for (var i = 0; i < months.length; i++)
+            Expanded(
+              child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                if (births[i] > 0) Text(numText(births[i]), style: const TextStyle(fontSize: 11)),
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  height: maxB == 0 ? 2.0 : 2.0 + births[i] / maxB * 100,
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade700,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(_monthShort[months[i].month - 1].substring(0, 1), style: const TextStyle(fontSize: 11)),
+              ]),
+            ),
+        ]),
+      ),
+      Text(
+        'Total ${numText(births.fold<num>(0, (a, b) => a + b))} born. Record births on each animal\'s page '
+        '(calving, kidding, farrowing...).',
+        style: const TextStyle(fontSize: 12, color: Colors.black54),
+      ),
+      const SizedBox(height: 16),
+
+      // deaths
+      Text(tr('Death records'), style: h),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.sentiment_dissatisfied_outlined),
+          title: Text('${numText(deathsThisMonth)} this month'),
+          subtitle: Text('${numText(deathsYear)} in the last 12 months'),
+        ),
+      ),
+      for (final r in deaths.take(10))
+        ListTile(
+          dense: true,
+          title: Text(animalLabel(r['animal'])),
+          subtitle: Text([
+            fmtDate(r['record_date'] as String?),
+            if (r['record_type'] == 'mortality') '${numText(_qty(r))} birds',
+            if (r['notes'] != null && '${r['notes']}'.isNotEmpty) r['notes'],
+          ].join(' | ')),
+        ),
+      const SizedBox(height: 16),
+
+      // report sick + disease signs
+      FilledButton.icon(
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        onPressed: _reportSick,
+        icon: const Icon(Icons.flag),
+        label: Text(tr('Report sick animal')),
+      ),
+      const SizedBox(height: 8),
+      Text(tr('My sick-animal reports'), style: h),
+      if (_cases.isEmpty) const ListTile(title: Text('No reports yet')),
+      for (final c in _cases) _caseTile(c),
+      const SizedBox(height: 8),
+      Card(
+        child: ExpansionTile(
+          leading: const Icon(Icons.health_and_safety_outlined),
+          title: Text(tr('Disease signs to watch for')),
+          subtitle: const Text('Report the animal if you see any of these'),
+          children: [
+            for (final e in _signsToWatch.entries) ListTile(dense: true, title: Text(e.key), subtitle: Text(e.value)),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text('A guide only: a vet confirms the disease.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54)),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: () => copyText(context, _summaryText(), 'Farm records copied - paste into WhatsApp, SMS or a letter'),
+        icon: const Icon(Icons.copy),
+        label: const Text('Copy farm records summary'),
+      ),
+    ];
+  }
+
+  Widget _caseTile(Json c) => ListTile(
+        leading: Icon(
+          c['status'] == 'resolved' ? Icons.check_circle : (c['is_emergency'] == true ? Icons.emergency : Icons.flag),
+          color: c['status'] == 'resolved' ? Colors.green : (c['is_emergency'] == true ? Colors.red : null),
+        ),
+        title: Text('${animalLabel(c['animal'])}: ${c['signs']}'),
+        subtitle: Text(switch (c['status']) {
+          'open' => '${tr('Waiting for a vet')} | ${fmtDate(c['created_at'] as String?)}',
+          'taken' => 'Being handled by ${nameOf(c['vet'], 'a vet')}'
+              '${c['vet'] is Map && c['vet']['phone'] != null ? ' (${c['vet']['phone']})' : ''}',
+          _ => 'Resolved by ${nameOf(c['vet'], 'a vet')}',
+        }),
+        trailing: c['status'] == 'taken' && c['vet'] is Map
+            ? IconButton(icon: const Icon(Icons.call), onPressed: () => callPhone(context, c['vet']['phone'] as String?))
+            : null,
+      );
+
+  List<Widget> _alertsView() {
+    final district = '${widget.farm['district'] ?? ''}';
+    final mine = _alerts.where((a) => '${a['district']}'.toLowerCase() == district.toLowerCase()).toList();
+    final others = _alerts.where((a) => !mine.contains(a)).toList();
+    const h = TextStyle(fontWeight: FontWeight.w600, fontSize: 16);
+    return [
+      Text(district.isEmpty ? 'Set your farm district on the Farm tab to see local alerts' : 'Alerts in $district',
+          style: h),
+      if (district.isNotEmpty && mine.isEmpty)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.check_circle, color: Colors.green),
+            title: Text(tr('No disease alerts in your district')),
+          ),
+        ),
+      for (final a in mine) alertCard(a),
+      if (others.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        const Text('Other districts', style: h),
+        for (final a in others) alertCard(a),
+      ],
+    ];
   }
 }

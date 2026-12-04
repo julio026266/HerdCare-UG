@@ -365,13 +365,33 @@ Future<Position?> currentPosition(BuildContext context) async {
   }
 }
 
-/// Takes a photo and uploads it to '<farm id>/<folder>/<name>.jpg'. Returns the storage path.
-Future<String?> takeAndUploadPhoto(BuildContext context, String farmId, String folder) async {
+/// Asks whether to use the camera or the gallery.
+Future<ImageSource?> pickPhotoSource(BuildContext context) => showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.photo_camera),
+            title: Text(tr('Take photo')),
+            onTap: () => Navigator.pop(ctx, ImageSource.camera),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library),
+            title: Text(tr('Choose from gallery')),
+            onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+          ),
+        ]),
+      ),
+    );
+
+/// Takes or picks a photo and uploads it to '<farm id>/<folder>/<name>.jpg'. Returns the storage path.
+Future<String?> takeAndUploadPhoto(BuildContext context, String farmId, String folder,
+    {ImageSource source = ImageSource.camera, String? fileName}) async {
   try {
-    final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 60, maxWidth: 1280);
+    final x = await ImagePicker().pickImage(source: source, imageQuality: 60, maxWidth: 1280);
     if (x == null) return null;
     final bytes = await x.readAsBytes();
-    final path = '$farmId/$folder/${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final path = '$farmId/$folder/${fileName ?? DateTime.now().millisecondsSinceEpoch}.jpg';
     await db.storage.from('farm-photos').uploadBinary(
           path,
           bytes,
@@ -386,21 +406,26 @@ Future<String?> takeAndUploadPhoto(BuildContext context, String farmId, String f
 
 class StoragePhoto extends StatelessWidget {
   final String path;
-  final double size;
-  const StoragePhoto(this.path, {super.key, this.size = 56});
+  final double size; // width (and height when [height] is not given)
+  final double? height;
+  const StoragePhoto(this.path, {super.key, this.size = 56, this.height});
 
   @override
   Widget build(BuildContext context) {
+    const placeholder = ColoredBox(
+      color: Color(0xFFE0E0E0),
+      child: Center(child: Icon(Icons.image_outlined, color: Colors.black38)),
+    );
     return FutureBuilder<String>(
       future: db.storage.from('farm-photos').createSignedUrl(path, 3600),
       builder: (context, snap) => ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: SizedBox(
           width: size,
-          height: size,
+          height: height ?? size,
           child: snap.hasData
-              ? Image.network(snap.data!, fit: BoxFit.cover)
-              : const ColoredBox(color: Color(0xFFE0E0E0)),
+              ? Image.network(snap.data!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder)
+              : placeholder,
         ),
       ),
     );
@@ -523,6 +548,6 @@ Future<bool> postAlertDialog(BuildContext context) async {
 
 // Case query with the animal, farmer and vet attached.
 const caseColumns = 'id, signs, status, created_at, vet_id, farmer_id, is_emergency, lat, lng, location_text, '
-    'animal:animals(id, species, tag, breed, sex, birth_date, due_date, flock_size), '
+    'animal:animals(id, species, tag, breed, sex, birth_date, due_date, flock_size, photo_path), '
     'farmer:profiles!cases_farmer_id_fkey(full_name, phone, district), '
     'vet:profiles!cases_vet_id_fkey(full_name, phone)';

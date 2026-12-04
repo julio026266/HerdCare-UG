@@ -101,6 +101,19 @@ const _lg = <String, String>{
   'Vets who can see my records': "Abasawo b'ebisolo abalaba ebiwandiiko byange",
   'Share with a vet': "Gabana n'omusawo w'ebisolo",
   'Work done this week': 'Emirimu egikoleddwa wiiki eno',
+  // records + photos
+  'Records': 'Ebiwandiiko',
+  'Farm records': 'Ebiwandiiko bya faamu',
+  'Disease alerts': "Okulabula ku ndwadde",
+  'Animals now': 'Ebisolo ebiriwo',
+  'Births': 'Okuzaala',
+  'Death records': "Ebiwandiiko by'okufa",
+  'Report sick animal': 'Loopa ekisolo ekirwadde',
+  'Disease signs to watch for': "Obubonero bw'endwadde",
+  'Add photo': 'Teekako ekifaananyi',
+  'Change photo': 'Kyusa ekifaananyi',
+  'Take photo': 'Kuba ekifaananyi',
+  'Choose from gallery': 'Londa mu bifaananyi',
 };
 
 const _nyn = <String, String>{
@@ -180,4 +193,17 @@ const _nyn = <String, String>{
   'Vets who can see my records': 'Abashaho abarikureeba ebihandiiko byangye',
   'Share with a vet': "Gabana n'omushaho w'ebitungwa",
   'Work done this week': 'Emirimu eyakozirwe wiiki egi',
+  // records + photos
+  'Records': 'Ebihandiiko',
+  'Farm records': 'Ebihandiiko bya faamu',
+  'Disease alerts': "Okuraburwa kw'endwara",
+  'Animals now': 'Ebitungwa ebiriho',
+  'Births': 'Okuzaara',
+  'Death records': "Ebihandiiko by'okufa",
+  'Report sick animal': 'Ranga ekitungwa ekirwaire',
+  'Disease signs to watch for': "Obumanyiso bw'endwara",
+  'Add photo': 'Teeraho ekishushani',
+  'Change photo': 'Hindura ekishushani',
+  'Take photo': 'Kwata ekishushani',
+  'Choose from gallery': 'Torana omu bishushani',
 };

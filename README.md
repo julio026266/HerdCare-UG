@@ -18,6 +18,13 @@ and see the farms their owner added them to.
 - **Workers** see the farm's animals and tasks (not money), tick tasks DONE and can add a photo.
 - **Emergency** red button sends the case with GPS location to approved vets and lists
   vets to call, nearest district first.
+- **Records tab** (from the original design): herd numbers, a 12-month births graph,
+  death records, sick-animal reports with the vet handling each, a disease-signs guide,
+  a report-sick button and a copyable farm records summary; district disease alerts sit
+  beside it.
+- **Animal photos**: take or choose a photo on each animal's page. It shows in the animal
+  list and in the vet's view of the animal's history (vets only see photos of animals
+  they have a case for, or of farms shared with them).
 - **Money**: sales and costs per farm, monthly profit or loss, and a 6-month report to
   copy for a SACCO or bank.
 - **Veterinarians** sign up, wait for approval, see emergencies first with the animal's
@@ -177,8 +184,8 @@ where id = (select id from auth.users where email = 'your@email.com');
 
 ## Planned next
 
-Luganda / Runyankore voice input, finding an animal from a
-photo of its ear tag, video calls with vets, drug-shop stock, a disease map, and 6am push
+Login with phone number (needs an SMS provider in Supabase), admin list of farmers with
+suspend/delete, Luganda / Runyankore voice input, finding an animal from a photo of its ear tag, video calls with vets, drug-shop stock, a disease map, and 6am push
 reminders.
 
 ## Keys
