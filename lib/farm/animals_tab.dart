@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../common.dart';
+import '../i18n.dart';
+import '../offline.dart';
 import 'emergency_screen.dart';
 
 class AnimalsTab extends StatefulWidget {
@@ -25,13 +27,13 @@ class _AnimalsTabState extends State<AnimalsTab> {
 
   Future<void> _load() async {
     try {
-      final animals = await db
+      final animals = await Offline.list('animals-${widget.farm['id']}', () => db
           .from('animals')
           .select()
           .eq('farm_id', widget.farm['id'])
           .eq('status', 'active')
           .order('species')
-          .order('tag');
+          .order('tag'));
       if (!mounted) return;
       setState(() {
         _animals = animals;
@@ -57,7 +59,7 @@ class _AnimalsTabState extends State<AnimalsTab> {
         builder: (ctx, setD) {
           final flock = isFlock(species);
           return AlertDialog(
-            title: const Text('Add animal'),
+            title: Text(tr('Add animal')),
             content: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 DropdownButton<String>(
@@ -119,9 +121,9 @@ class _AnimalsTabState extends State<AnimalsTab> {
     if (ok == true && mounted) {
       final t = tag.text.trim();
       final n = int.tryParse(count.text) ?? 1;
-      final saved = await runAction(
+      final saved = await saveOp(
         context,
-        () async => await db.from('animals').insert({
+        Offline.insertOp('animals', {
           'farm_id': widget.farm['id'],
           'species': species,
           'tag': t.isEmpty ? 'No tag' : t,
@@ -130,9 +132,9 @@ class _AnimalsTabState extends State<AnimalsTab> {
           'flock_size': isFlock(species) ? (n < 1 ? 1 : n) : 1,
           'birth_date': born == null ? (species == 'Broilers' ? todayIso : null) : isoDate(born!),
         }),
-        'Animal added with its health schedule',
+        'Animal added with its health schedule and predicted dates',
       );
-      if (saved) await _load();
+      if (saved && Offline.online.value) await _load();
     }
     tag.dispose();
     breed.dispose();
@@ -171,9 +173,9 @@ class _AnimalsTabState extends State<AnimalsTab> {
                     for (final e in counts.entries) Chip(label: Text('${e.value} ${plural(e.key, e.value)}')),
                   ]),
                 if (_animals.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 80),
-                    child: Center(child: Text('No animals yet. Tap + to add.')),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 80),
+                    child: Center(child: Text(tr('No animals yet. Tap + to add.'))),
                   ),
                 for (final a in shown)
                   ListTile(
@@ -230,19 +232,20 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
 
   Future<void> _load() async {
     try {
-      final a = await db.from('animals').select().eq('id', _a['id']).single();
-      final records = await db
+      final id = _a['id'];
+      final a = await Offline.one('animal-$id', () => db.from('animals').select().eq('id', id).single());
+      final records = await Offline.list('records-$id', () => db
           .from('animal_records')
           .select()
-          .eq('animal_id', _a['id'])
+          .eq('animal_id', id)
           .order('record_date', ascending: false)
-          .order('created_at', ascending: false);
-      final tasks = await db
+          .order('created_at', ascending: false));
+      final tasks = await Offline.list('animal-tasks-$id', () => db
           .from('tasks')
           .select()
-          .eq('animal_id', _a['id'])
+          .eq('animal_id', id)
           .eq('status', 'pending')
-          .order('due_date');
+          .order('due_date'));
       if (!mounted) return;
       setState(() {
         _a = a;
@@ -319,32 +322,118 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
     notes.dispose();
     if (ok != true || !mounted) return;
 
-    final saved = await runAction(
+    final before = _engineDates();
+    final saved = await saveOp(
       context,
-      () async {
-        await db.from('animal_records').insert({
-          'farm_id': widget.farm['id'],
-          'animal_id': _a['id'],
-          'record_type': type.key,
-          'quantity': q,
-          'unit': type.unit,
-          'product': p.isEmpty ? null : p,
-          'record_date': isoDate(date),
-          'notes': n.isEmpty ? null : n,
-          'created_by': myId,
-        });
-        // Flock deaths reduce the flock size.
-        if (type.key == 'mortality' && q != null && isFlock(_species)) {
-          final left = (_a['flock_size'] as int? ?? 1) - q.round();
-          await db
-              .from('animals')
-              .update(left > 0 ? {'flock_size': left} : {'status': 'dead'})
-              .eq('id', _a['id']);
-        }
-      },
-      'Saved',
+      Offline.insertOp('animal_records', {
+        'farm_id': widget.farm['id'],
+        'animal_id': _a['id'],
+        'record_type': type.key,
+        'quantity': q,
+        'unit': type.unit,
+        'product': p.isEmpty ? null : p,
+        'record_date': isoDate(date),
+        'notes': n.isEmpty ? null : n,
+        'created_by': myId,
+      }),
+      tr('Saved'),
     );
-    if (saved) await _load();
+    if (!saved || !mounted) return;
+    // Flock deaths reduce the flock size.
+    if (type.key == 'mortality' && q != null && isFlock(_species)) {
+      final left = (_a['flock_size'] as int? ?? 1) - q.round();
+      await saveOp(
+        context,
+        Offline.updateOp('animals', left > 0 ? {'flock_size': left} : {'status': 'dead'}, eq: {'id': _a['id'] as Object}),
+        'Flock size updated',
+      );
+    }
+    await _afterChange(before);
+  }
+
+  // ---------------------------------------------------------------- recalculation on screen
+
+  Map<String, Json> _engineDates() => {
+        for (final t in _tasks.where((t) => t['source'] == 'engine')) '${t['engine_key']}': t,
+      };
+
+  /// Reloads and shows which predicted dates moved, appeared or were cleared.
+  Future<void> _afterChange(Map<String, Json> before) async {
+    if (!Offline.online.value) {
+      if (mounted) showMsg(context, 'Dates will update when the change is sent');
+      return;
+    }
+    await _load();
+    if (!mounted) return;
+    final after = _engineDates();
+    final lines = <String>[];
+    for (final e in after.entries) {
+      final old = before[e.key];
+      final due = fmtDate(e.value['due_date'] as String?);
+      if (old == null) {
+        lines.add('New: ${e.value['title']} - $due');
+      } else if (old['due_date'] != e.value['due_date']) {
+        lines.add('Moved: ${e.value['title']} - ${fmtDate(old['due_date'] as String?)} -> $due');
+      }
+    }
+    for (final e in before.entries) {
+      if (!after.containsKey(e.key)) lines.add('Cleared: ${e.value['title']}');
+    }
+    if (lines.isEmpty) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Reminders updated')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [for (final l in lines) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(l))],
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      ),
+    );
+  }
+
+  Future<void> _editRecord(Json r) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            title: Text('${recordLabel(r['record_type'] as String, _species)} - ${fmtDate(r['record_date'] as String?)}'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.edit_calendar),
+            title: Text(tr('Change date')),
+            onTap: () => Navigator.pop(ctx, 'date'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete_outline),
+            title: Text(tr('Delete')),
+            onTap: () => Navigator.pop(ctx, 'delete'),
+          ),
+        ]),
+      ),
+    );
+    if (action == null || !mounted) return;
+    final before = _engineDates();
+    if (action == 'date') {
+      final d = await pickDate(context, DateTime.parse(r['record_date'] as String));
+      if (d == null || !mounted) return;
+      final ok = await saveOp(
+        context,
+        Offline.updateOp('animal_records', {'record_date': isoDate(d)}, eq: {'id': r['id'] as Object}),
+        tr('Saved'),
+      );
+      if (ok) await _afterChange(before);
+    } else {
+      if (!await confirm(context, '${tr('Delete')}?', recordLabel(r['record_type'] as String, _species), ok: tr('Delete'))) {
+        return;
+      }
+      if (!mounted) return;
+      final ok = await saveOp(context, Offline.deleteOp('animal_records', {'id': r['id'] as Object}), 'Deleted');
+      if (ok) await _afterChange(before);
+    }
   }
 
   Future<void> _reportSick() async {
@@ -356,9 +445,9 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
       showMsg(context, 'Describe the signs you saw');
       return;
     }
-    await runAction(
+    await saveOp(
       context,
-      () async => await db.from('cases').insert({'animal_id': _a['id'], 'signs': r['signs']}),
+      Offline.insertOp('cases', {'animal_id': _a['id'], 'signs': r['signs'], 'reporter_id': myId}),
       'Report sent to vets',
     );
   }
@@ -419,7 +508,7 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
                     child: OutlinedButton.icon(
                       onPressed: _reportSick,
                       icon: const Icon(Icons.flag),
-                      label: const Text('Report sick'),
+                      label: Text(tr('Report sick')),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -431,18 +520,37 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
                         MaterialPageRoute(builder: (_) => EmergencyScreen(farm: widget.farm, animal: _a)),
                       ),
                       icon: const Icon(Icons.emergency),
-                      label: const Text('Emergency'),
+                      label: Text(tr('Emergency')),
                     ),
                   ),
                 ]),
                 const SizedBox(height: 16),
-                const Text('Add a record', style: TextStyle(fontWeight: FontWeight.w600)),
+                Text(tr('Add a record'), style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 6),
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   for (final t in types) ActionChip(label: Text(t.label), onPressed: () => _addRecord(t)),
                 ]),
                 const SizedBox(height: 16),
-                Text('Coming up (${_tasks.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
+                if (_tasks.any((t) => t['source'] == 'engine')) ...[
+                  Card(
+                    color: Colors.green.shade50,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(tr('Expected dates'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 4),
+                        for (final t in _tasks.where((t) => t['source'] == 'engine'))
+                          Text('${fmtDate(t['due_date'] as String?)}  ${t['title']}'),
+                        const SizedBox(height: 4),
+                        const Text('Worked out from the records below. Record an early or late birth, heat or '
+                            'weaning and these dates update. Long-press a record to fix its date.',
+                            style: TextStyle(fontSize: 12, color: Colors.black54)),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Text('${tr('Coming up')} (${_tasks.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
                 for (final t in _tasks)
                   ListTile(
                     dense: true,
@@ -454,7 +562,7 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
                     }()),
                   ),
                 const SizedBox(height: 16),
-                Text('History (${_records.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text('${tr('History')} (${_records.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
                 if (_records.isEmpty) const ListTile(title: Text('No records yet')),
                 for (final r in _records)
                   ListTile(
@@ -466,6 +574,7 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
                       if (r['quantity'] != null) '${numText(r['quantity'] as num?)} ${r['unit'] ?? ''}',
                       if (r['notes'] != null) r['notes'],
                     ].join(' | ')),
+                    onLongPress: () => _editRecord(r),
                   ),
               ]),
             ),

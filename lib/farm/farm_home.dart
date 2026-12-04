@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../common.dart';
+import '../i18n.dart';
+import '../main.dart' show LanguageSwitch;
+import '../offline.dart';
 import 'alerts_tab.dart';
 import 'animals_tab.dart';
 import 'farm_tab.dart';
@@ -20,6 +23,7 @@ class _FarmHomeState extends State<FarmHome> {
   List<Json> _farms = [];
   String? _farmId;
   int _tab = 0;
+  int _reload = 0; // bumps after a sync so tabs fetch fresh data
   bool _loading = true;
 
   @override
@@ -31,7 +35,7 @@ class _FarmHomeState extends State<FarmHome> {
   Future<void> _load() async {
     try {
       // Farmers only get back farms they own or work on.
-      final farms = await db.from('farms').select().order('created_at');
+      final farms = await Offline.list('farms', () => db.from('farms').select().order('created_at'));
       if (!mounted) return;
       setState(() {
         _farms = farms;
@@ -63,12 +67,12 @@ class _FarmHomeState extends State<FarmHome> {
 
     final owner = farm['owner_id'] == myId;
     final tabs = <({String label, IconData icon, Widget page})>[
-      (label: 'Today', icon: Icons.wb_sunny_outlined,
+      (label: tr('Today'), icon: Icons.wb_sunny_outlined,
         page: TodayTab(farm: farm, profile: widget.profile, isOwner: owner)),
-      (label: 'Animals', icon: Icons.pets, page: AnimalsTab(farm: farm, isOwner: owner)),
-      if (owner) (label: 'Money', icon: Icons.payments_outlined, page: MoneyTab(farm: farm)),
-      (label: 'Alerts', icon: Icons.warning_amber_rounded, page: AlertsTab(farm: farm)),
-      (label: 'Farm', icon: Icons.home_work_outlined,
+      (label: tr('Animals'), icon: Icons.pets, page: AnimalsTab(farm: farm, isOwner: owner)),
+      if (owner) (label: tr('Money'), icon: Icons.payments_outlined, page: MoneyTab(farm: farm)),
+      (label: tr('Alerts'), icon: Icons.warning_amber_rounded, page: AlertsTab(farm: farm)),
+      (label: tr('Farm'), icon: Icons.home_work_outlined,
         page: FarmTab(farm: farm, isOwner: owner, onChanged: _load, onAddFarm: _createFarmDialog)),
     ];
     final tab = _tab.clamp(0, tabs.length - 1);
@@ -90,9 +94,22 @@ class _FarmHomeState extends State<FarmHome> {
                 ),
               )
             : Text('${farm['name']}'),
-        actions: [logoutButton(context)],
+        actions: [
+          IconButton(
+            tooltip: tr('Language'),
+            icon: const Icon(Icons.translate),
+            onPressed: () => showModalBottomSheet(
+              context: context,
+              builder: (_) => const Padding(padding: EdgeInsets.all(24), child: LanguageSwitch()),
+            ),
+          ),
+          logoutButton(context),
+        ],
       ),
-      body: KeyedSubtree(key: ValueKey('$_farmId-$tab'), child: tabs[tab].page),
+      body: Column(children: [
+        OfflineBanner(onSynced: () => setState(() => _reload++)),
+        Expanded(child: KeyedSubtree(key: ValueKey('$_farmId-$tab-$_reload'), child: tabs[tab].page)),
+      ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => _tab = i),

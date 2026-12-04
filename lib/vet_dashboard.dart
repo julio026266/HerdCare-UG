@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'common.dart';
+import 'offline.dart';
 
 class VetDashboard extends StatefulWidget {
   const VetDashboard({super.key});
@@ -13,7 +14,11 @@ class _VetDashboardState extends State<VetDashboard> {
   Json? _profile;
   List<Json> _cases = [];
   List<Json> _alerts = [];
+  List<Json> _shares = [];
   bool _loading = true;
+  String? _zone; // district
+  String? _species;
+  String _urgency = 'all'; // all | emergency | normal
 
   @override
   void initState() {
@@ -23,19 +28,27 @@ class _VetDashboardState extends State<VetDashboard> {
 
   Future<void> _load() async {
     try {
-      final profile = await db.from('profiles').select().eq('id', myId).single();
+      final profile = await Offline.one('profile', () => db.from('profiles').select().eq('id', myId).single());
       // The database returns only open cases plus cases this vet has taken.
-      final cases = await db
+      final cases = await Offline.list('vet-cases', () => db
           .from('cases')
           .select(caseColumns)
           .order('is_emergency', ascending: false)
-          .order('created_at', ascending: false);
-      final alerts = await db.from('disease_alerts').select().eq('active', true).order('created_at', ascending: false);
+          .order('created_at', ascending: false));
+      final alerts = await Offline.list(
+          'alerts', () => db.from('disease_alerts').select().eq('active', true).order('created_at', ascending: false));
+      final shares = await Offline.list('vet-shared-farms', () => db
+          .from('vet_shares')
+          .select('farm_id, created_at, farm:farms(id, name, district, village, lat, lng, '
+              'owner:profiles!farms_owner_id_fkey(full_name, phone))')
+          .eq('vet_id', myId));
       if (!mounted) return;
       setState(() {
         _profile = profile;
         _cases = cases;
         _alerts = alerts;
+        _shares = shares;
+        _zone ??= (profile['district'] as String?)?.trim().isEmpty ?? true ? null : profile['district'] as String;
         _loading = false;
       });
     } catch (e) {
@@ -46,6 +59,14 @@ class _VetDashboardState extends State<VetDashboard> {
   }
 
   Future<void> _take(Json c) async {
+    if (!Offline.online.value) {
+      await saveOp(
+        context,
+        Offline.updateOp('cases', {'vet_id': myId, 'status': 'taken'}, eq: {'id': c['id'] as Object, 'status': 'open'}),
+        'Case taken',
+      );
+      return;
+    }
     try {
       final rows = await db
           .from('cases')
@@ -56,86 +77,90 @@ class _VetDashboardState extends State<VetDashboard> {
       if (mounted) showMsg(context, rows.isEmpty ? 'Another vet already took this case' : 'Case taken');
       await _load();
     } catch (e) {
+      if (Offline.isNetworkError(e) && mounted) {
+        Offline.online.value = false;
+        await _take(c);
+        return;
+      }
       if (mounted) showMsg(context, errorText(e));
     }
   }
 
   Future<void> _resolve(Json c) async {
-    final ok = await runAction(
+    final ok = await saveOp(
       context,
-      () async => await db.from('cases').update({'status': 'resolved'}).eq('id', c['id']),
+      Offline.updateOp('cases', {'status': 'resolved'}, eq: {'id': c['id'] as Object}),
       'Case marked as resolved',
     );
-    if (ok) await _load();
+    if (ok && Offline.online.value) await _load();
   }
 
-  Future<void> _history(Json c) async {
+  // ---------------------------------------------------------------- filters
+
+  String? _caseZone(Json c) {
+    final f = c['farmer'];
+    final d = f is Map ? f['district'] as String? : null;
+    return (d == null || d.trim().isEmpty) ? null : d.trim();
+  }
+
+  bool _caseMatches(Json c) {
     final a = c['animal'];
-    if (a is! Map) return;
-    List<Json> records = [];
-    try {
-      records = await db
-          .from('animal_records')
-          .select()
-          .eq('animal_id', a['id'])
-          .order('record_date', ascending: false)
-          .limit(30);
-    } catch (e) {
-      if (mounted) showMsg(context, errorText(e));
-    }
-    if (!mounted) return;
-    final age = a['birth_date'] == null
-        ? null
-        : (-daysFromToday(a['birth_date'] as String) / 365).toStringAsFixed(1);
-    String? lastOf(String type) {
-      for (final r in records) {
-        if (r['record_type'] == type) {
-          return '${r['product'] ?? recordLabel(type, a['species'] as String?)} on ${fmtDate(r['record_date'] as String?)}';
-        }
-      }
-      return null;
-    }
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.7,
-        builder: (ctx, scroll) => ListView(
-          controller: scroll,
-          padding: const EdgeInsets.all(20),
-          children: [
-            Text(animalLabel(a), style: Theme.of(ctx).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text([
-              if (a['breed'] != null) 'Breed: ${a['breed']}',
-              if (a['sex'] != null) 'Sex: ${a['sex']}',
-              if (age != null) 'Age: about $age years',
-              if (a['due_date'] != null) 'PREGNANT - due ${fmtDate(a['due_date'] as String?)}',
-              'Last vaccine: ${lastOf('vaccination') ?? 'none recorded'}',
-              'Last deworming: ${lastOf('deworming') ?? 'none recorded'}',
-              'Last treatment: ${lastOf('treatment') ?? 'none recorded'}',
-            ].join('\n')),
-            const Divider(height: 32),
-            const Text('All records', style: TextStyle(fontWeight: FontWeight.w600)),
-            if (records.isEmpty) const ListTile(title: Text('No records yet')),
-            for (final r in records)
-              ListTile(
-                dense: true,
-                title: Text(
-                    '${recordLabel(r['record_type'] as String, a['species'] as String?)}${r['product'] != null ? ': ${r['product']}' : ''}'),
-                subtitle: Text([
-                  fmtDate(r['record_date'] as String?),
-                  if (r['quantity'] != null) '${numText(r['quantity'] as num?)} ${r['unit'] ?? ''}',
-                  if (r['notes'] != null && '${r['notes']}'.isNotEmpty) r['notes'],
-                ].join(' | ')),
-              ),
-          ],
-        ),
-      ),
-    );
+    if (_zone != null && (_caseZone(c) ?? '').toLowerCase() != _zone!.toLowerCase()) return false;
+    if (_species != null && (a is! Map || a['species'] != _species)) return false;
+    if (_urgency == 'emergency' && c['is_emergency'] != true) return false;
+    if (_urgency == 'normal' && c['is_emergency'] == true) return false;
+    return true;
   }
+
+  bool _alertMatches(Json a) {
+    if (_zone != null && '${a['district']}'.toLowerCase() != _zone!.toLowerCase()) return false;
+    if (_species != null && a['species'] != null && a['species'] != _species) return false;
+    if (_urgency == 'emergency' && a['severity'] != 'danger') return false;
+    if (_urgency == 'normal' && a['severity'] == 'danger') return false;
+    return true;
+  }
+
+  Widget _filters() {
+    final zones = <String>{
+      for (final c in _cases)
+        if (_caseZone(c) != null) _caseZone(c)!,
+      for (final a in _alerts) '${a['district']}',
+      if (_profile?['district'] != null && '${_profile!['district']}'.trim().isNotEmpty) '${_profile!['district']}'.trim(),
+    }.toList()
+      ..sort();
+    return Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      DropdownButton<String?>(
+        value: zones.contains(_zone) ? _zone : null,
+        hint: const Text('All zones'),
+        items: [
+          const DropdownMenuItem<String?>(value: null, child: Text('All zones')),
+          for (final z in zones) DropdownMenuItem<String?>(value: z, child: Text(z)),
+        ],
+        onChanged: (v) => setState(() => _zone = v),
+      ),
+      DropdownButton<String?>(
+        value: _species,
+        hint: const Text('All species'),
+        items: [
+          const DropdownMenuItem<String?>(value: null, child: Text('All species')),
+          for (final sp in addableSpecies) DropdownMenuItem<String?>(value: sp, child: Text(sp)),
+        ],
+        onChanged: (v) => setState(() => _species = v),
+      ),
+      SegmentedButton<String>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: 'all', label: Text('All')),
+          ButtonSegment(value: 'emergency', label: Text('Urgent')),
+          ButtonSegment(value: 'normal', label: Text('Routine')),
+        ],
+        selected: {_urgency},
+        onSelectionChanged: (v) => setState(() => _urgency = v.first),
+      ),
+    ]);
+  }
+
+  Future<void> _history(Json c) => showAnimalHistory(context, c['animal']);
 
   Future<void> _editProfile() async {
     final p = _profile!;
@@ -157,13 +182,17 @@ class _VetDashboardState extends State<VetDashboard> {
   @override
   Widget build(BuildContext context) {
     final uid = db.auth.currentUser?.id;
-    final mine = _cases.where((c) => c['vet_id'] == uid).toList();
-    final open = _cases.where((c) => c['status'] == 'open').toList();
-    final handled = mine.where((c) => c['status'] == 'resolved').length;
-    final myDistrict = (_profile?['district'] as String? ?? '').toLowerCase();
-    final localAlerts = _alerts.where((a) => '${a['district']}'.toLowerCase() == myDistrict).toList();
+    final allMine = _cases.where((c) => c['vet_id'] == uid).toList();
+    final handled = allMine.where((c) => c['status'] == 'resolved').length;
+    final mine = allMine.where(_caseMatches).toList();
+    final open = _cases.where((c) => c['status'] == 'open').where(_caseMatches).toList();
+    final shownAlerts = _alerts.where(_alertMatches).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Veterinarian dashboard'), actions: [logoutButton(context)]),
+      appBar: AppBar(
+        title: const Text('Veterinarian dashboard'),
+        actions: [logoutButton(context)],
+      ),
+      bottomNavigationBar: const SafeArea(child: OfflineBanner()),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
           if (await postAlertDialog(context)) await _load();
@@ -181,7 +210,7 @@ class _VetDashboardState extends State<VetDashboard> {
                   Card(
                     child: ListTile(
                       title: const Text('Cases resolved'),
-                      subtitle: Text('${mine.length - handled} in progress'),
+                      subtitle: Text('${allMine.where((c) => c['status'] == 'taken').length} in progress'),
                       trailing: Text('$handled', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
                     ),
                   ),
@@ -193,7 +222,8 @@ class _VetDashboardState extends State<VetDashboard> {
                       onTap: _editProfile,
                     ),
                   ),
-                  for (final a in localAlerts) alertCard(a),
+                  _filters(),
+                  for (final a in shownAlerts) alertCard(a),
                   const SizedBox(height: 8),
                   Text('New farmer cases (${open.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
                   if (open.isEmpty) const ListTile(title: Text('No new cases')),
@@ -202,6 +232,23 @@ class _VetDashboardState extends State<VetDashboard> {
                   const Text('My cases', style: TextStyle(fontWeight: FontWeight.w600)),
                   if (mine.isEmpty) const ListTile(title: Text('None yet')),
                   for (final c in mine) _caseCard(c),
+                  const SizedBox(height: 8),
+                  Text('Farms sharing records with me (${_shares.length})',
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  if (_shares.isEmpty) const ListTile(title: Text('None yet')),
+                  for (final sh in _shares)
+                    if (sh['farm'] is Map)
+                      ListTile(
+                        leading: const Icon(Icons.home_work_outlined),
+                        title: Text('${sh['farm']['name']}'),
+                        subtitle: Text('${nameOf(sh['farm']['owner'])} | '
+                            '${[sh['farm']['village'], sh['farm']['district']].where((x) => x != null).join(', ')}'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => VetFarmScreen(farm: Json.from(sh['farm'] as Map))),
+                        ),
+                      ),
                 ],
               ),
             ),
@@ -256,6 +303,130 @@ class _VetDashboardState extends State<VetDashboard> {
             action,
           ]),
         ]),
+      ),
+    );
+  }
+}
+
+/// Animal details and its records, for vets.
+Future<void> showAnimalHistory(BuildContext context, dynamic a) async {
+    if (a is! Map) return;
+    List<Json> records = [];
+    try {
+      records = await db
+          .from('animal_records')
+          .select()
+          .eq('animal_id', a['id'])
+          .order('record_date', ascending: false)
+          .limit(30);
+    } catch (e) {
+      if (context.mounted) showMsg(context, errorText(e));
+    }
+    if (!context.mounted) return;
+    final age = a['birth_date'] == null
+        ? null
+        : (-daysFromToday(a['birth_date'] as String) / 365).toStringAsFixed(1);
+    String? lastOf(String type) {
+      for (final r in records) {
+        if (r['record_type'] == type) {
+          return '${r['product'] ?? recordLabel(type, a['species'] as String?)} on ${fmtDate(r['record_date'] as String?)}';
+        }
+      }
+      return null;
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.7,
+        builder: (ctx, scroll) => ListView(
+          controller: scroll,
+          padding: const EdgeInsets.all(20),
+          children: [
+            Text(animalLabel(a), style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Text([
+              if (a['breed'] != null) 'Breed: ${a['breed']}',
+              if (a['sex'] != null) 'Sex: ${a['sex']}',
+              if (age != null) 'Age: about $age years',
+              if (a['due_date'] != null) 'PREGNANT - due ${fmtDate(a['due_date'] as String?)}',
+              'Last vaccine: ${lastOf('vaccination') ?? 'none recorded'}',
+              'Last deworming: ${lastOf('deworming') ?? 'none recorded'}',
+              'Last treatment: ${lastOf('treatment') ?? 'none recorded'}',
+            ].join('\n')),
+            const Divider(height: 32),
+            const Text('All records', style: TextStyle(fontWeight: FontWeight.w600)),
+            if (records.isEmpty) const ListTile(title: Text('No records yet')),
+            for (final r in records)
+              ListTile(
+                dense: true,
+                title: Text(
+                    '${recordLabel(r['record_type'] as String, a['species'] as String?)}${r['product'] != null ? ': ${r['product']}' : ''}'),
+                subtitle: Text([
+                  fmtDate(r['record_date'] as String?),
+                  if (r['quantity'] != null) '${numText(r['quantity'] as num?)} ${r['unit'] ?? ''}',
+                  if (r['notes'] != null && '${r['notes']}'.isNotEmpty) r['notes'],
+                ].join(' | ')),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+/// A farm shared with this vet: its animals, tap one for its full history.
+class VetFarmScreen extends StatelessWidget {
+  final Json farm;
+  const VetFarmScreen({super.key, required this.farm});
+
+  @override
+  Widget build(BuildContext context) {
+    final owner = farm['owner'];
+    return Scaffold(
+      appBar: AppBar(title: Text('${farm['name']}')),
+      body: FutureBuilder<List<Json>>(
+        future: Offline.list('vet-farm-${farm['id']}', () => db
+            .from('animals')
+            .select()
+            .eq('farm_id', farm['id'])
+            .eq('status', 'active')
+            .order('species')
+            .order('tag')),
+        builder: (context, snap) {
+          if (snap.hasError) return Center(child: Text(errorText(snap.error!)));
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          final animals = snap.data!;
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: Text(nameOf(owner, 'Farmer')),
+              subtitle: Text([farm['village'], farm['district']].where((x) => x != null).join(', ')),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (owner is Map)
+                  IconButton(icon: const Icon(Icons.call), onPressed: () => callPhone(context, owner['phone'] as String?)),
+                if (farm['lat'] != null && farm['lng'] != null)
+                  IconButton(
+                    icon: const Icon(Icons.map),
+                    onPressed: () => openMap(context, farm['lat'] as num, farm['lng'] as num),
+                  ),
+              ]),
+            ),
+            const Divider(),
+            Text('Animals (${animals.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
+            for (final a in animals)
+              ListTile(
+                leading: CircleAvatar(child: Icon(speciesIcon(a['species'] as String?))),
+                title: Text(animalLabel(a)),
+                subtitle: Text([
+                  if (a['breed'] != null) a['breed'],
+                  if (a['due_date'] != null) 'Due ${fmtDate(a['due_date'] as String?)}',
+                ].join(' | ')),
+                onTap: () => showAnimalHistory(context, a),
+              ),
+          ]);
+        },
       ),
     );
   }

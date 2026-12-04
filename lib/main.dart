@@ -8,6 +8,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'admin_dashboard.dart';
 import 'common.dart';
 import 'farm/farm_home.dart';
+import 'i18n.dart';
+import 'offline.dart';
 import 'vet_dashboard.dart';
 
 // The publishable key is safe to ship inside the app. Never put a secret key here.
@@ -17,6 +19,8 @@ const supabaseKey = 'sb_publishable_Rt9vv08uDXJTqBMpIqsaxw_9pPvOfeB';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
+  await Offline.init();
+  loadLanguage();
   runApp(const HerdCareApp());
 }
 
@@ -27,11 +31,17 @@ class HerdCareApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'HerdCare UG',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: Colors.green, useMaterial3: true),
-      home: db.auth.currentSession == null ? const StartScreen() : const HomeRouter(),
+    // Changing the language rebuilds the whole app in the new language.
+    // The login is kept on the phone, so users stay logged in without internet.
+    return ValueListenableBuilder<String>(
+      valueListenable: lang,
+      builder: (context, code, _) => MaterialApp(
+        key: ValueKey(code),
+        title: 'HerdCare UG',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(colorSchemeSeed: Colors.green, useMaterial3: true),
+        home: db.auth.currentSession == null ? const StartScreen() : const HomeRouter(),
+      ),
     );
   }
 }
@@ -85,19 +95,21 @@ class _StartScreenState extends State<StartScreen> {
                   style: TextStyle(fontSize: 28, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 8),
-                const Text('For farmers, workers and vets', textAlign: TextAlign.center),
+                Text(tr('For farmers, workers and vets'), textAlign: TextAlign.center),
                 const SizedBox(height: 40),
                 FilledButton.icon(
                   onPressed: () => _open(Role.vet),
                   icon: const Icon(Icons.medical_services),
-                  label: const Text('Veterinarian'),
+                  label: Text(tr('Veterinarian')),
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () => _open(Role.farmer),
                   icon: const Icon(Icons.agriculture),
-                  label: const Text('My farm (owners and workers)'),
+                  label: Text(tr('My farm (owners and workers)')),
                 ),
+                const SizedBox(height: 24),
+                const LanguageSwitch(),
               ],
             ),
           ),
@@ -185,7 +197,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     InputDecoration deco(String label) =>
-        InputDecoration(labelText: label, border: const OutlineInputBorder());
+        InputDecoration(labelText: tr(label), border: const OutlineInputBorder());
     return Scaffold(
       appBar: AppBar(title: Text(_title)),
       body: Form(
@@ -233,12 +245,12 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: _busy ? null : _submit,
               child: _busy
                   ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Text(_signUp ? 'Create account' : 'Log in'),
+                  : Text(tr(_signUp ? 'Create account' : 'Log in')),
             ),
             if (_canSignUp)
               TextButton(
                 onPressed: _busy ? null : () => setState(() => _signUp = !_signUp),
-                child: Text(_signUp ? 'Already have an account? Log in' : 'New here? Create an account'),
+                child: Text(tr(_signUp ? 'Already have an account? Log in' : 'New here? Create an account')),
               ),
           ],
         ),
@@ -255,7 +267,8 @@ class HomeRouter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Json>(
-      future: db.from('profiles').select().eq('id', myId).single(),
+      // Saved on the phone, so the right screen opens even without internet.
+      future: Offline.one('profile', () => db.from('profiles').select().eq('id', myId).single()),
       builder: (context, snap) {
         if (snap.hasError) {
           return Scaffold(
@@ -311,6 +324,25 @@ class PendingVetScreen extends StatelessWidget {
             label: const Text('Check again'),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+/// English / Luganda switch.
+class LanguageSwitch extends StatelessWidget {
+  const LanguageSwitch({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SegmentedButton<String>(
+        segments: const [
+          ButtonSegment(value: 'en', label: Text('English')),
+          ButtonSegment(value: 'lg', label: Text('Luganda')),
+        ],
+        selected: {lang.value},
+        onSelectionChanged: (v) => setLanguage(v.first),
       ),
     );
   }

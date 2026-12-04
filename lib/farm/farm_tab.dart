@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../common.dart';
+import '../i18n.dart';
+import '../offline.dart';
 
 /// Farm details, GPS location, workers and the work they have done.
 class FarmTab extends StatefulWidget {
@@ -23,6 +25,7 @@ class FarmTab extends StatefulWidget {
 class _FarmTabState extends State<FarmTab> {
   List<Json> _workers = [];
   List<Json> _done = [];
+  List<Json> _shares = [];
   Json? _owner;
   bool _loading = true;
 
@@ -36,28 +39,36 @@ class _FarmTabState extends State<FarmTab> {
 
   Future<void> _load() async {
     try {
-      final workers = await db
+      final workers = await Offline.list('farm-workers-$_farmId', () => db
           .from('farm_workers')
           .select('worker_id, added_at, worker:profiles!farm_workers_worker_id_fkey(full_name, phone)')
-          .eq('farm_id', _farmId);
+          .eq('farm_id', _farmId));
       final since = today.subtract(const Duration(days: 7)).toUtc().toIso8601String();
-      final done = await db
+      final done = await Offline.list('farm-done-$_farmId', () => db
           .from('tasks')
           .select('id, title, done_at, done_by, photo_path, status, animal:animals(species, tag, flock_size)')
           .eq('farm_id', _farmId)
           .eq('status', 'done')
           .gte('done_at', since)
           .order('done_at', ascending: false)
-          .limit(40);
+          .limit(40));
       Json? owner;
-      if (!widget.isOwner) {
-        owner = await db.from('profiles').select('full_name, phone').eq('id', widget.farm['owner_id']).maybeSingle();
+      List<Json> shares = [];
+      if (widget.isOwner) {
+        shares = await Offline.list('vet-shares-$_farmId', () => db
+            .from('vet_shares')
+            .select('vet_id, created_at, vet:profiles!vet_shares_vet_id_fkey(full_name, phone, district)')
+            .eq('farm_id', _farmId));
+      } else {
+        owner = await Offline.one('farm-owner-$_farmId',
+            () => db.from('profiles').select('full_name, phone').eq('id', widget.farm['owner_id']).single());
       }
       if (!mounted) return;
       setState(() {
         _workers = workers;
         _done = done;
         _owner = owner;
+        _shares = shares;
         _loading = false;
       });
     } catch (e) {
@@ -126,6 +137,60 @@ class _FarmTabState extends State<FarmTab> {
     if (ok) await _load();
   }
 
+  Future<void> _shareWithVet() async {
+    List<Json> vets;
+    try {
+      vets = await db
+          .from('profiles')
+          .select('id, full_name, district, phone')
+          .eq('role', 'vet')
+          .eq('vet_status', 'approved')
+          .order('full_name');
+    } catch (e) {
+      if (mounted) showMsg(context, errorText(e));
+      return;
+    }
+    final district = '${widget.farm['district'] ?? ''}'.toLowerCase();
+    vets.sort((a, b) => ('${a['district']}'.toLowerCase() == district ? 0 : 1)
+        .compareTo('${b['district']}'.toLowerCase() == district ? 0 : 1));
+    final already = {for (final s in _shares) s['vet_id']};
+    if (!mounted) return;
+    final picked = await showDialog<Json>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(tr('Share with a vet')),
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24),
+            child: Text('The vet will see all animals and records on this farm (not money). You can stop sharing any time.',
+                style: TextStyle(fontSize: 13)),
+          ),
+          for (final v in vets.where((v) => !already.contains(v['id'])))
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, v),
+              child: Text('${nameOf(v)}${v['district'] != null ? ' - ${v['district']}' : ''}'),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final ok = await runAction(
+      context,
+      () async => await db.from('vet_shares').insert({'farm_id': _farmId, 'vet_id': picked['id'], 'shared_by': myId}),
+      'Records shared with ${nameOf(picked)}',
+    );
+    if (ok) await _load();
+  }
+
+  Future<void> _stopSharing(Json s) async {
+    final ok = await runAction(
+      context,
+      () async => await db.from('vet_shares').delete().eq('farm_id', _farmId).eq('vet_id', s['vet_id']),
+      'Sharing stopped',
+    );
+    if (ok) await _load();
+  }
+
   Future<void> _leave() async {
     if (!await confirm(context, 'Leave this farm?', 'You will no longer see ${widget.farm['name']}.', ok: 'Leave')) return;
     if (!mounted) return;
@@ -170,7 +235,7 @@ class _FarmTabState extends State<FarmTab> {
         const SizedBox(height: 12),
         if (widget.isOwner) ...[
           Row(children: [
-            const Expanded(child: Text('Workers', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
+            Expanded(child: Text(tr('Workers'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
             TextButton.icon(onPressed: _addWorker, icon: const Icon(Icons.person_add), label: const Text('Add')),
           ]),
           if (_workers.isEmpty)
@@ -192,6 +257,26 @@ class _FarmTabState extends State<FarmTab> {
                 IconButton(icon: const Icon(Icons.close), onPressed: () => _removeWorker(w)),
               ]),
             ),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: Text(tr('Vets who can see my records'),
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+            ),
+            TextButton.icon(onPressed: _shareWithVet, icon: const Icon(Icons.share), label: Text(tr('Share with a vet'))),
+          ]),
+          if (_shares.isEmpty)
+            const ListTile(
+              title: Text('Not shared with any vet'),
+              subtitle: Text('Vets only see an animal when you report it sick. Share to let your vet see the whole farm history.'),
+            ),
+          for (final sh in _shares)
+            ListTile(
+              leading: const Icon(Icons.medical_services_outlined),
+              title: Text(nameOf(sh['vet'])),
+              subtitle: Text('Since ${fmtDate(sh['created_at'] as String?)}'),
+              trailing: TextButton(onPressed: () => _stopSharing(sh), child: const Text('Stop')),
+            ),
         ] else
           Card(
             child: ListTile(
@@ -203,7 +288,7 @@ class _FarmTabState extends State<FarmTab> {
             ),
           ),
         const SizedBox(height: 12),
-        const Text('Work done this week', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+        Text(tr('Work done this week'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
         if (_done.isEmpty) const ListTile(title: Text('Nothing ticked DONE yet this week')),
         for (final t in _done)
           ListTile(

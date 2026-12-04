@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../common.dart';
+import '../i18n.dart';
+import '../offline.dart';
 
 const _incomeCats = {
   'milk': 'Milk sold',
@@ -51,13 +53,13 @@ class _MoneyTabState extends State<MoneyTab> {
     final start = DateTime(_month.year, _month.month - 5);
     final end = DateTime(_month.year, _month.month + 1);
     try {
-      final rows = await db
+      final rows = await Offline.list('money-${widget.farm['id']}-${isoDate(_month)}', () => db
           .from('farm_transactions')
           .select()
           .eq('farm_id', widget.farm['id'])
           .gte('tx_date', isoDate(start))
           .lt('tx_date', isoDate(end))
-          .order('tx_date', ascending: false);
+          .order('tx_date', ascending: false));
       if (!mounted) return;
       final monthStart = isoDate(_month);
       setState(() {
@@ -157,9 +159,9 @@ class _MoneyTabState extends State<MoneyTab> {
       showMsg(context, 'Enter the total amount');
       return;
     }
-    final saved = await runAction(
+    final saved = await saveOp(
       context,
-      () async => await db.from('farm_transactions').insert({
+      Offline.insertOp('farm_transactions', {
         'farm_id': widget.farm['id'],
         'kind': kind,
         'category': cat,
@@ -171,9 +173,9 @@ class _MoneyTabState extends State<MoneyTab> {
         'notes': n.isEmpty ? null : n,
         'created_by': myId,
       }),
-      'Saved',
+      tr('Saved'),
     );
-    if (saved) await _load();
+    if (saved && Offline.online.value) await _load();
   }
 
   Future<void> _delete(Json r) async {
@@ -250,22 +252,22 @@ class _MoneyTabState extends State<MoneyTab> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(children: [
-              _line('Money in', inc, Colors.green.shade800),
-              _line('Money out', exp, Colors.red.shade700),
+              _line(tr('Money in'), inc, Colors.green.shade800),
+              _line(tr('Money out'), exp, Colors.red.shade700),
               const Divider(),
-              _line(profit >= 0 ? 'Profit' : 'Loss', profit.abs(), profit >= 0 ? Colors.green.shade800 : Colors.red.shade700,
+              _line(tr(profit >= 0 ? 'Profit' : 'Loss'), profit.abs(), profit >= 0 ? Colors.green.shade800 : Colors.red.shade700,
                   bold: true),
             ]),
           ),
         ),
         Row(children: [
           Expanded(
-            child: FilledButton.icon(onPressed: () => _add('income'), icon: const Icon(Icons.add), label: const Text('Money in')),
+            child: FilledButton.icon(onPressed: () => _add('income'), icon: const Icon(Icons.add), label: Text(tr('Money in'))),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: OutlinedButton.icon(
-                onPressed: () => _add('expense'), icon: const Icon(Icons.remove), label: const Text('Money out')),
+                onPressed: () => _add('expense'), icon: const Icon(Icons.remove), label: Text(tr('Money out'))),
           ),
         ]),
         const SizedBox(height: 8),

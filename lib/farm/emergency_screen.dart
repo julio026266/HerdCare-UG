@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../common.dart';
+import '../i18n.dart';
+import '../offline.dart';
 
 /// Red-button flow: pick the animal, send an emergency case with GPS, then call a vet.
 class EmergencyScreen extends StatefulWidget {
@@ -20,6 +22,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
   bool _loading = true;
   bool _sending = false;
   bool _sent = false;
+  bool _queued = false;
   String _where = '';
 
   @override
@@ -37,17 +40,17 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
 
   Future<void> _load() async {
     try {
-      final animals = await db
+      final animals = await Offline.list('emergency-animals-${widget.farm['id']}', () => db
           .from('animals')
           .select('id, species, tag, flock_size')
           .eq('farm_id', widget.farm['id'])
           .eq('status', 'active')
-          .order('species');
-      final vets = await db
+          .order('species'));
+      final vets = await Offline.list('vets', () => db
           .from('profiles')
           .select('id, full_name, phone, district')
           .eq('role', 'vet')
-          .eq('vet_status', 'approved');
+          .eq('vet_status', 'approved'));
       final district = '${widget.farm['district'] ?? ''}'.toLowerCase();
       vets.sort((a, b) {
         final ad = '${a['district']}'.toLowerCase() == district ? 0 : 1;
@@ -79,21 +82,28 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
         .where((x) => x != null && '$x'.isNotEmpty)
         .join(', ');
     if (!mounted) return;
-    final ok = await runAction(
-      context,
-      () async => await db.from('cases').insert({
+    var ok = false;
+    var queued = false;
+    try {
+      final sentNow = await Offline.write(Offline.insertOp('cases', {
         'animal_id': _animalId,
+        'reporter_id': myId,
         'signs': _signs.text.trim().isEmpty ? 'EMERGENCY - animal very sick' : _signs.text.trim(),
         'is_emergency': true,
         'lat': pos?.latitude ?? widget.farm['lat'],
         'lng': pos?.longitude ?? widget.farm['lng'],
         'location_text': place.isEmpty ? null : place,
-      }),
-    );
+      }));
+      ok = true;
+      queued = !sentNow;
+    } catch (e) {
+      if (mounted) showMsg(context, errorText(e));
+    }
     if (!mounted) return;
     setState(() {
       _sending = false;
       _sent = ok;
+      _queued = queued;
       _where = pos != null ? 'with your GPS location' : 'without GPS (farm location used if saved)';
     });
   }
@@ -102,7 +112,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
   Widget build(BuildContext context) {
     final district = '${widget.farm['district'] ?? ''}';
     return Scaffold(
-      appBar: AppBar(title: const Text('Emergency'), backgroundColor: Colors.red.shade700, foregroundColor: Colors.white),
+      appBar: AppBar(title: Text(tr('Emergency')), backgroundColor: Colors.red.shade700, foregroundColor: Colors.white),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.all(16), children: [
@@ -144,11 +154,14 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
                     style: TextStyle(color: Colors.black54)),
               ] else
                 Card(
-                  color: Colors.green.shade50,
+                  color: _queued ? Colors.amber.shade50 : Colors.green.shade50,
                   child: ListTile(
-                    leading: const Icon(Icons.check_circle, color: Colors.green),
-                    title: const Text('Emergency sent to vets'),
-                    subtitle: Text('Sent $_where. Now call a vet below.'),
+                    leading: Icon(_queued ? Icons.cloud_off : Icons.check_circle,
+                        color: _queued ? Colors.orange : Colors.green),
+                    title: Text(_queued ? 'No internet: emergency saved on this phone' : 'Emergency sent to vets'),
+                    subtitle: Text(_queued
+                        ? 'It will be sent automatically when there is internet. CALL A VET NOW below - phone calls work without internet.'
+                        : 'Sent $_where. Now call a vet below.'),
                   ),
                 ),
               const SizedBox(height: 16),

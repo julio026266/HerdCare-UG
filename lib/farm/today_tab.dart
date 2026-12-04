@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../common.dart';
+import '../i18n.dart';
+import '../offline.dart';
 import 'emergency_screen.dart';
 
 /// The morning screen: greeting, district alerts, herd summary and today's tasks.
@@ -42,31 +44,32 @@ class _TodayTabState extends State<TodayTab> {
     final weekAhead = isoDate(today.add(const Duration(days: 7)));
     final weekAgo = isoDate(today.subtract(const Duration(days: 7)));
     try {
-      final tasks = await db
+      final tasks = await Offline.list('today-tasks-$_farmId', () => db
           .from('tasks')
           .select('*, animal:animals(id, species, tag, flock_size, birth_date)')
           .eq('farm_id', _farmId)
           .eq('status', 'pending')
           .lte('due_date', weekAhead)
-          .order('due_date');
-      final animals = await db
+          .order('due_date'));
+      final animals = await Offline.list('today-animals-$_farmId', () => db
           .from('animals')
           .select('id, species, tag, sex, flock_size, birth_date, due_date')
           .eq('farm_id', _farmId)
-          .eq('status', 'active');
-      final prod = await db
+          .eq('status', 'active'));
+      final prod = await Offline.list('today-production-$_farmId', () => db
           .from('animal_records')
           .select('record_type, quantity, record_date')
           .eq('farm_id', _farmId)
           .inFilter('record_type', ['milk', 'eggs'])
-          .gte('record_date', weekAgo);
-      final alerts = await db.from('disease_alerts').select().eq('active', true).order('created_at', ascending: false);
+          .gte('record_date', weekAgo));
+      final alerts = await Offline.list(
+          'alerts', () => db.from('disease_alerts').select().eq('active', true).order('created_at', ascending: false));
       List<Json> workers = [];
       if (widget.isOwner) {
-        workers = await db
+        workers = await Offline.list('workers-$_farmId', () => db
             .from('farm_workers')
             .select('worker_id, worker:profiles!farm_workers_worker_id_fkey(full_name)')
-            .eq('farm_id', _farmId);
+            .eq('farm_id', _farmId));
       }
       if (!mounted) return;
       final district = '${widget.farm['district'] ?? widget.profile['district'] ?? ''}'.toLowerCase();
@@ -96,20 +99,22 @@ class _TodayTabState extends State<TodayTab> {
     }
     if (!mounted) return;
     final ids = [for (final t in g.tasks) t['id']];
-    final ok = await runAction(
+    final ok = await saveOp(
       context,
-      () async => await db
-          .from('tasks')
-          .update({'status': status, if (path != null) 'photo_path': path})
-          .inFilter('id', ids),
-      status == 'done' ? 'Done: ${g.title}' : 'Skipped: ${g.title}',
+      Offline.updateOp('tasks', {'status': status, if (path != null) 'photo_path': path}, inCol: 'id', inVals: ids),
+      status == 'done' ? '${tr('DONE')}: ${g.title}' : 'Skipped: ${g.title}',
     );
-    if (ok) await _load();
+    if (!ok || !mounted) return;
+    if (Offline.online.value) {
+      await _load();
+    } else {
+      setState(() => _tasks.removeWhere((t) => ids.contains(t['id'])));
+    }
   }
 
   Future<void> _recordProduction(String type) async {
     final isMilk = type == 'milk';
-    final r = await formDialog(context, title: isMilk ? "Today's milk" : "Today's eggs", fields: [
+    final r = await formDialog(context, title: tr(isMilk ? "Today's milk" : "Today's eggs"), fields: [
       field('qty', isMilk ? 'Total litres today' : 'Eggs collected today', type: TextInputType.number),
       field('notes', 'Notes (optional)'),
     ]);
@@ -119,19 +124,20 @@ class _TodayTabState extends State<TodayTab> {
       showMsg(context, 'Enter a number');
       return;
     }
-    final ok = await runAction(
+    final ok = await saveOp(
       context,
-      () async => await db.from('animal_records').insert({
+      Offline.insertOp('animal_records', {
         'farm_id': _farmId,
         'record_type': type,
         'quantity': qty,
         'unit': isMilk ? 'litres' : 'eggs',
         'notes': r['notes'],
+        'record_date': todayIso,
         'created_by': myId,
       }),
-      'Saved',
+      tr('Saved'),
     );
-    if (ok) await _load();
+    if (ok && Offline.online.value) await _load();
   }
 
   Future<void> _addTask() async {
@@ -142,9 +148,9 @@ class _TodayTabState extends State<TodayTab> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          title: const Text('New task'),
+          title: Text(tr('New task')),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: title, decoration: const InputDecoration(labelText: 'What needs doing?')),
+            TextField(controller: title, decoration: InputDecoration(labelText: tr('What needs doing?'))),
             const SizedBox(height: 8),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -178,17 +184,17 @@ class _TodayTabState extends State<TodayTab> {
     final text = title.text.trim();
     title.dispose();
     if (ok != true || text.isEmpty || !mounted) return;
-    final saved = await runAction(
+    final saved = await saveOp(
       context,
-      () async => await db.from('tasks').insert({
+      Offline.insertOp('tasks', {
         'farm_id': _farmId,
         'title': text,
         'due_date': isoDate(due),
         'assigned_to': assignee,
       }),
-      'Task added',
+      tr('Saved'),
     );
-    if (saved) await _load();
+    if (saved && Offline.online.value) await _load();
   }
 
   // ---------------------------------------------------------------- summary helpers
@@ -254,15 +260,15 @@ class _TodayTabState extends State<TodayTab> {
 
     final summary = <Widget>[
       if (cows > 0)
-        _summaryTile(Icons.water_drop_outlined, '$cows cows to milk',
+        _summaryTile(Icons.water_drop_outlined, '$cows ${tr('cows to milk')}',
             '${milkExp == null ? 'Record milk to see what to expect' : 'About ${numText(milkExp)} L expected'}'
                 ' | Today: ${numText(_todayTotal(_milk))} L',
-            action: TextButton(onPressed: () => _recordProduction('milk'), child: const Text('Record'))),
+            action: TextButton(onPressed: () => _recordProduction('milk'), child: Text(tr('Record')))),
       if (layers.isNotEmpty)
-        _summaryTile(Icons.egg_outlined, '${layers.fold<int>(0, (s, a) => s + (a['flock_size'] as int? ?? 0))} layers',
+        _summaryTile(Icons.egg_outlined, '${layers.fold<int>(0, (s, a) => s + (a['flock_size'] as int? ?? 0))} ${tr('layers')}',
             '${eggExp == null ? 'Record eggs to see what to expect' : 'About ${eggExp.round()} eggs expected'}'
                 ' | Today: ${numText(_todayTotal(_eggs))}',
-            action: TextButton(onPressed: () => _recordProduction('eggs'), child: const Text('Record'))),
+            action: TextButton(onPressed: () => _recordProduction('eggs'), child: Text(tr('Record')))),
       for (final b in broilers)
         _summaryTile(Icons.egg_alt_outlined, '${b['flock_size']} Broilers (${b['tag']})',
             'Day ${1 - daysFromToday(b['birth_date'] as String)}'),
@@ -301,7 +307,7 @@ class _TodayTabState extends State<TodayTab> {
                 await _load();
               },
               icon: const Icon(Icons.emergency),
-              label: const Text('EMERGENCY - call a vet now', style: TextStyle(fontSize: 16)),
+              label: Text(tr('EMERGENCY - call a vet now'), style: const TextStyle(fontSize: 16)),
             ),
           ),
           const SizedBox(height: 12),
@@ -313,17 +319,19 @@ class _TodayTabState extends State<TodayTab> {
           const SizedBox(height: 12),
           Row(children: [
             Expanded(
-              child: Text('Today (${dueGroups.length})',
+              child: Text('${tr('Today')} (${dueGroups.length})',
                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
             ),
-            TextButton.icon(onPressed: _addTask, icon: const Icon(Icons.add), label: const Text('Task')),
+            TextButton.icon(onPressed: _addTask, icon: const Icon(Icons.add), label: Text(tr('Task'))),
           ]),
           if (dueGroups.isEmpty)
-            const Card(child: ListTile(leading: Icon(Icons.check_circle, color: Colors.green), title: Text('All done for today'))),
+            Card(
+                child: ListTile(
+                    leading: const Icon(Icons.check_circle, color: Colors.green), title: Text(tr('All done for today')))),
           for (final g in dueGroups) _taskCard(g),
           if (upGroups.isNotEmpty) ...[
             const SizedBox(height: 12),
-            const Text('Coming up this week', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+            Text(tr('Coming up this week'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
             for (final g in upGroups)
               ListTile(
                 dense: true,
@@ -354,16 +362,16 @@ class _TodayTabState extends State<TodayTab> {
               if (product != null && !g.title.contains('$product'))
                 Text('$product', style: const TextStyle(color: Colors.black54)),
               if (late)
-                Text('Late by ${-daysFromToday(g.due)} days',
+                Text('${tr('Late by')} ${-daysFromToday(g.due)} ${tr('days')}',
                     style: TextStyle(color: Colors.red.shade700, fontSize: 12)),
             ]),
           ),
-          FilledButton(onPressed: () => _finish(g, 'done'), child: const Text('DONE')),
+          FilledButton(onPressed: () => _finish(g, 'done'), child: Text(tr('DONE'))),
           PopupMenuButton<String>(
             onSelected: (v) => v == 'photo' ? _finish(g, 'done', photo: true) : _finish(g, 'skipped'),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'photo', child: Text('Done + take photo')),
-              PopupMenuItem(value: 'skip', child: Text('Skip / already done')),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'photo', child: Text(tr('Done + take photo'))),
+              PopupMenuItem(value: 'skip', child: Text(tr('Skip / already done'))),
             ],
           ),
         ]),

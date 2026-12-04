@@ -23,11 +23,68 @@ A Flutter app that connects livestock farmers, their workers and veterinarians i
 
 The backend is [Supabase](https://supabase.com) (project `frhfutoahxoxvgbahymj`).
 
+## Development workflow (sprints)
+
+| Sprint | Deliverable | Done criteria | Status |
+|---|---|---|---|
+| 1 | Schema + predictive date engine | Unit tests pass for heat cycles, gestation shifts, dry-off, weaning and poultry milestones | Done: `supabase/tests/date_engine_test.sql`, 28/28 passing |
+| 2 | Luganda/English, login, home, add animal | User logs in once, stays logged in offline, adds animals/batches and sees generated alerts | Built: language switch, saved login, offline cache and send-later queue (reminders for animals added offline appear after they sync) |
+| 3 | Event logging + recalculation UI | Logging an early/late birth or weaning updates downstream reminders on screen | Built: "Expected dates" card, "Reminders updated" summary, long-press a record to change its date or delete it |
+| 4 | Vet sharing, vet dashboard, sync | Farmers share records with vets; vets filter by zone/species/urgency and sync offline changes | Built: share/stop sharing per farm, vet filters, shared-farm screen, vet actions queue offline |
+
+### Predictive date engine
+
+The database works out dates from what is recorded for each female animal
+(`private.recalc_animal`), using `species_biology` (editable by admins):
+
+| Species | Pregnancy (days) | Heat cycle | Dry-off before birth | Weaning | Serve again after birth |
+|---|---|---|---|---|---|
+| Cattle | 283 | 21 | 60 | 90 | 60 |
+| Goat | 150 | 21 | - | 90 | 60 |
+| Sheep | 147 | 17 | - | 90 | 60 |
+| Pig | 114 | 21 | - | 28 (heat 5 days after weaning) | - |
+| Rabbit | 31 | - | - | 35 | 14 |
+| Dog / Cat | 63 / 65 | - | - | 56 | - |
+
+Poultry milestones come from the hatch date: broilers switch to finisher on day 22 and
+are weighed for market from day 35; layers switch to layers mash at week 18 and start
+laying around week 20.
+
+Any change to a service, heat, birth or weaning record (new, edited date or deleted)
+rebuilds that animal's predicted tasks. Seeing an animal on heat after it was served
+cancels the predicted pregnancy.
+
+Run the tests: paste `supabase/tests/date_engine_test.sql` into the Supabase SQL Editor.
+It ends with "ALL 28 TESTS PASSED (everything rolled back)".
+
+### Offline
+
+The last data seen on each screen is saved on the phone. Without internet the app shows
+that data with a grey "Offline" bar, and changes (task DONE, records, milk, money,
+sick reports, emergencies, vet take/resolve) wait in a queue and are sent in order when
+the connection returns ("Send now" also sends them). Photos, adding workers, sharing
+with vets and creating farms need internet.
+
+### Who sees what
+
+- Farm owner: everything on their farms.
+- Workers: animals, records and tasks of farms they were added to; not money.
+- Vets: only animals with an open case or a case they took, and whole farms the owner
+  shared with them. Never money.
+- Admins: everything.
+
+### Language
+
+English and Luganda (switch on the start screen or the translate button). The Luganda
+text in `lib/i18n.dart` is a first draft and should be checked by a fluent speaker.
+
 ## Code layout
 
 ```
 lib/main.dart              start screen, login / sign-up, role routing
 lib/common.dart            shared helpers (formatting, dialogs, GPS, camera, calls)
+lib/offline.dart           saved data + send-later queue
+lib/i18n.dart              English / Luganda text
 lib/admin_dashboard.dart
 lib/vet_dashboard.dart
 lib/farm/farm_home.dart    farm picker and bottom tabs
@@ -90,7 +147,8 @@ In `ios/Runner/Info.plist`:
 The schema is in `supabase/migrations/` and is already applied to the Supabase project.
 
 Tables: `profiles`, `farms`, `farm_workers`, `animals`, `animal_records`, `tasks`,
-`schedule_templates`, `farm_transactions`, `disease_alerts`, `cases`, plus private storage
+`schedule_templates`, `species_biology`, `farm_transactions`, `disease_alerts`, `cases`,
+`vet_shares`, plus private storage
 buckets `farm-photos` and `animal-photos`. Row level security is on for every table.
 
 The default health schedules live in `schedule_templates`. Admins can change them in the
@@ -114,7 +172,7 @@ where id = (select id from auth.users where email = 'your@email.com');
 
 ## Planned next
 
-Offline use without network, Luganda / Runyankole voice input, finding an animal from a
+Runyankole, Luganda voice input, finding an animal from a
 photo of its ear tag, video calls with vets, drug-shop stock, a disease map, and 6am push
 reminders.
 

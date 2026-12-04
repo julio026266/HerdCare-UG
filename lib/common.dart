@@ -6,7 +6,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'i18n.dart';
 import 'main.dart' show StartScreen;
+import 'offline.dart';
 
 SupabaseClient get db => Supabase.instance.client;
 String get myId => db.auth.currentUser!.id;
@@ -20,6 +22,7 @@ void showMsg(BuildContext context, String text) {
 }
 
 String errorText(Object e) {
+  if (Offline.isNetworkError(e)) return 'No internet, and nothing saved on this phone yet for this screen.';
   if (e is AuthException) return e.message;
   if (e is PostgrestException) return e.message;
   if (e is StorageException) return e.message;
@@ -35,6 +38,61 @@ Future<bool> runAction(BuildContext context, Future<void> Function() action, [St
   } catch (e) {
     if (context.mounted) showMsg(context, errorText(e));
     return false;
+  }
+}
+
+/// Saves a change: sends it now, or keeps it on the phone until there is internet.
+Future<bool> saveOp(BuildContext context, Op op, String done) async {
+  try {
+    final sent = await Offline.write(op);
+    if (context.mounted) showMsg(context, sent ? done : tr('Saved on this phone - will send when there is internet'));
+    return true;
+  } catch (e) {
+    if (context.mounted) showMsg(context, errorText(e));
+    return false;
+  }
+}
+
+/// Banner shown while offline or while changes wait to be sent.
+class OfflineBanner extends StatelessWidget {
+  final VoidCallback? onSynced;
+  const OfflineBanner({super.key, this.onSynced});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: Offline.online,
+      builder: (context, online, _) => ValueListenableBuilder<int>(
+        valueListenable: Offline.pending,
+        builder: (context, waiting, _) {
+          if (online && waiting == 0) return const SizedBox.shrink();
+          return Material(
+            color: online ? Colors.amber.shade100 : Colors.grey.shade300,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(children: [
+                Icon(online ? Icons.sync : Icons.cloud_off, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text([
+                    if (!online) tr('Offline - showing saved data'),
+                    if (waiting > 0) '$waiting ${tr('changes waiting to send')}',
+                  ].join('. ')),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final n = await Offline.flush();
+                    if (context.mounted && n > 0) showMsg(context, 'Sent $n');
+                    onSynced?.call();
+                  },
+                  child: Text(tr('Send now')),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
   }
 }
 
@@ -104,9 +162,9 @@ String animalLabel(dynamic a) {
 
 String greeting() {
   final h = DateTime.now().hour;
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
+  if (h < 12) return tr('Good morning');
+  if (h < 17) return tr('Good afternoon');
+  return tr('Good evening');
 }
 
 // ---------------------------------------------------------------- species
@@ -170,14 +228,16 @@ List<RecordType> recordTypesFor(String? species) {
   const note = RecordType('note', 'Note');
   final birth = RecordType('birth', birthNoun(species), unit: 'born');
   const preg = RecordType('pregnancy', 'Served / mated (pregnancy)');
+  final heat = RecordType('heat', tr('Seen on heat'));
   return switch (species) {
-    'Cattle' => [const RecordType('milk', 'Milk', unit: 'litres'), preg, birth, vacc, dew, treat, weight, death, note],
-    'Goat' || 'Sheep' => [preg, birth, dew, vacc, treat, weight, death, note],
+    'Cattle' => [const RecordType('milk', 'Milk', unit: 'litres'), heat, preg, birth,
+        RecordType('dry_off', tr('Dry off')), RecordType('weaning', 'Calf weaned'), vacc, dew, treat, weight, death, note],
+    'Goat' || 'Sheep' => [heat, preg, birth, const RecordType('weaning', 'Weaning'), dew, vacc, treat, weight, death, note],
     'Broilers' => [const RecordType('mortality', 'Mortality (deaths)', unit: 'birds'),
         const RecordType('feed', 'Feed used', unit: 'kg', product: true), const RecordType('weight', 'Average weight', unit: 'kg'), vacc, note],
     'Layers' || 'Poultry' => [const RecordType('eggs', 'Eggs collected', unit: 'eggs'),
         const RecordType('feed', 'Feed used', unit: 'kg', product: true), const RecordType('mortality', 'Mortality (deaths)', unit: 'birds'), vacc, dew, note],
-    'Pig' => [preg, RecordType('birth', 'Farrowing', unit: 'piglets born'),
+    'Pig' => [heat, preg, RecordType('birth', 'Farrowing', unit: 'piglets born'), const RecordType('weaning', 'Piglets weaned'),
         const RecordType('iron_injection', 'Iron injection', product: true), dew, treat, weight, death, note],
     'Rabbit' => [preg, RecordType('birth', 'Kindling', unit: 'kits born'), const RecordType('weaning', 'Weaning'), dew, treat, weight, death, note],
     _ => [vacc, dew, const RecordType('washing', 'Washing'), treat, weight, death, note],
@@ -192,6 +252,8 @@ String recordLabel(String type, String? species) {
     'milk' => 'Milk',
     'eggs' => 'Eggs collected',
     'iron_injection' => 'Iron injection',
+    'heat' => tr('Seen on heat'),
+    'dry_off' => tr('Dry off'),
     _ => type[0].toUpperCase() + type.substring(1),
   };
 }
@@ -369,7 +431,8 @@ Widget alertCard(Json a, {Widget? trailing}) {
     ),
     child: ListTile(
       leading: Icon(Icons.warning_amber_rounded, color: c),
-      title: Text('${a['disease']} - $where', style: TextStyle(color: c, fontWeight: FontWeight.w600)),
+      title: Text('${a['disease']}${a['species'] != null ? ' (${a['species']})' : ''} - $where',
+          style: TextStyle(color: c, fontWeight: FontWeight.w600)),
       subtitle: Text([
         if (a['advice'] != null && '${a['advice']}'.isNotEmpty) a['advice'],
         'Posted ${fmtDate(a['created_at'] as String?)}',
@@ -383,6 +446,7 @@ Widget alertCard(Json a, {Widget? trailing}) {
 /// Admins and approved vets post a district disease alert.
 Future<bool> postAlertDialog(BuildContext context) async {
   String severity = 'danger';
+  String? species;
   final disease = TextEditingController();
   final district = TextEditingController();
   final location = TextEditingController();
@@ -401,6 +465,16 @@ Future<bool> postAlertDialog(BuildContext context) async {
               controller: advice,
               maxLines: 2,
               decoration: const InputDecoration(labelText: 'Advice (e.g. Do not buy animals from here this week)'),
+            ),
+            DropdownButton<String?>(
+              isExpanded: true,
+              value: species,
+              hint: const Text('Animals affected (optional)'),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('All animals')),
+                for (final s in addableSpecies) DropdownMenuItem<String?>(value: s, child: Text(s)),
+              ],
+              onChanged: (v) => setD(() => species = v),
             ),
             const SizedBox(height: 8),
             DropdownButton<String>(
@@ -435,6 +509,7 @@ Future<bool> postAlertDialog(BuildContext context) async {
           'location': location.text.trim(),
           'advice': advice.text.trim(),
           'severity': severity,
+          'species': species,
         }),
         'Alert posted',
       );
