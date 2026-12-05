@@ -28,6 +28,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/brand/
+    - assets/brand/species/
 
 # App icon: after `flutter create .`, run `dart run flutter_launcher_icons`.
 flutter_launcher_icons:

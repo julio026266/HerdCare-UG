@@ -106,8 +106,11 @@ Defined in `lib/theme.dart`, designed for farmers outdoors on low-cost phones:
   #006B35). Full logo with the name on the start screen (`HerdCareLogo`); animals only in a round
   badge for small spaces (`HerdCareMark`). Files in `assets/brand/`. The app icon and small badge
   are cropped to the cow and goat in the middle of the logo, so they stay clear at phone-icon size.
-- **Animal icons:** one silhouette per kind of animal (`SpeciesIcon`, `SpeciesBadge`, `SpeciesLabel`), shown
-  in the animal lists, Today screen, vet lists and the "pick an animal" menus, always beside the name.
+- **Animal icons:** the owner's round line-art icons, one per livestock enterprise (`assets/brand/species/`):
+  cow for cattle, goat, sheep, chicken for poultry (broilers and layers), pig for piggery and dog for pets
+  (dogs and cats). Rabbits use a white silhouette in the same green circle until a rabbit icon is made.
+  Shown in the animal lists, Today screen, vet lists and the "pick an animal" menus, always beside the name
+  (`SpeciesIcon`, `SpeciesBadge`, `SpeciesLabel` in `lib/brand.dart`).
 - **App icon:** `assets/icon/`. After `flutter create .`, run `dart run flutter_launcher_icons` once.
 - **Charts:** thin bars with rounded tops on a baseline, values only on the highest and
   latest month, tap a bar for its number.

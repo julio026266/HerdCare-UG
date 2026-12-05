@@ -110,23 +110,44 @@ class HerdCareMark extends StatelessWidget {
       );
 }
 
-/// Silhouette of an animal, in its group colour unless [color] is given.
+/// The owner's round animal icons (assets/brand/species), one per livestock enterprise.
+String? _enterpriseIcon(String? species) => switch (species) {
+      'Cattle' => 'cow',
+      'Goat' => 'goat',
+      'Sheep' => 'sheep',
+      'Broilers' || 'Layers' || 'Poultry' => 'chicken',
+      'Pig' => 'pig',
+      'Dog' || 'Cat' => 'dog',
+      _ => null,
+    };
+
+/// Animal icon. Uses the owner's round icon for the enterprise (cattle, goats, sheep, poultry,
+/// piggery, pets); other animals (rabbits) fall back to a silhouette in a green circle.
 class SpeciesIcon extends StatelessWidget {
   final String? species;
   final double size;
-  final Color? color;
-  const SpeciesIcon(this.species, {super.key, this.size = 28, this.color});
+  const SpeciesIcon(this.species, {super.key, this.size = 28});
 
   @override
   Widget build(BuildContext context) {
+    final icon = _enterpriseIcon(species);
+    if (icon != null) {
+      return Image.asset('assets/brand/species/$icon.png', width: size, height: size, filterQuality: FilterQuality.medium);
+    }
     final key = _iconKey(species);
-    final c = color ?? speciesColor(species);
-    if (key == null) return Icon(Icons.pets, size: size, color: c);
-    return SvgPicture.string(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${_speciesPaths[key]}</svg>',
+    return Container(
       width: size,
       height: size,
-      colorFilter: ColorFilter.mode(c, BlendMode.srcIn),
+      decoration: const BoxDecoration(color: brandGreen, shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: key == null
+          ? Icon(Icons.pets, size: size * 0.6, color: Colors.white)
+          : SvgPicture.string(
+              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${_speciesPaths[key]}</svg>',
+              width: size * 0.66,
+              height: size * 0.66,
+              colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
+            ),
     );
   }
 }
@@ -138,31 +159,22 @@ class SpeciesLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        SpeciesIcon(species, size: 22),
+        SpeciesIcon(species, size: 30),
         const SizedBox(width: 10),
         Text(species),
       ]);
 }
 
-/// Round tile with the animal's silhouette, for lists (the name is always written beside it).
+/// Animal icon for lists (the name is always written beside it).
 class SpeciesBadge extends StatelessWidget {
   final String? species;
   final double size;
-  const SpeciesBadge(this.species, {super.key, this.size = 44});
+  const SpeciesBadge(this.species, {super.key, this.size = 52});
 
   @override
-  Widget build(BuildContext context) {
-    final c = speciesColor(species);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(size * 0.3),
-        border: Border.all(color: c, width: 1.5),
-      ),
-      alignment: Alignment.center,
-      child: SpeciesIcon(species, size: size * 0.72, color: Color.lerp(c, Colors.black, 0.25)),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+        label: species,
+        image: true,
+        child: SpeciesIcon(species, size: size),
+      );
 }

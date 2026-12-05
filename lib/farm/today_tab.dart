@@ -358,7 +358,7 @@ class _TodayTabState extends State<TodayTab> {
   }
 
   Widget _summaryTile(String? species, String title, String sub, {Widget? action}) => ListTile(
-        leading: SpeciesBadge(species, size: 40),
+        leading: SpeciesBadge(species, size: 48),
         title: Text(title, style: Theme.of(context).textTheme.titleSmall),
         subtitle: Text(sub, style: Theme.of(context).textTheme.bodySmall),
         trailing: action,
