@@ -11,6 +11,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+// Logo (HerdCareMark) and animal icons (SpeciesIcon, SpeciesBadge) live in brand.dart.
+export 'brand.dart';
+
 class AppColors {
   static const pasture = Color(0xFF1E5A3C); // primary actions, headers
   static const pastureSoft = Color(0xFFDCEBDF); // selected / tinted surfaces
@@ -26,7 +29,7 @@ class AppColors {
 
 /// Animal group colours (validated order: brown, gold, pink, green, blue, teal).
 class SpeciesColors {
-  static const cattle = Color(0xFF9A5518); // Ankole brown
+  static const cattle = Color(0xFF9A5518); // cattle brown
   static const poultry = Color(0xFFC98A00); // millet gold
   static const pigs = Color(0xFFD0527F);
   static const goatsSheep = Color(0xFF4E8F1E); // pasture green
@@ -204,72 +207,4 @@ class SpeciesStrip extends StatelessWidget {
         height: height,
         decoration: BoxDecoration(color: speciesColor(species), borderRadius: BorderRadius.circular(3)),
       );
-}
-
-/// Round species badge with the animal's initial, for lists (name is always written beside it).
-class SpeciesBadge extends StatelessWidget {
-  final String? species;
-  final double size;
-  const SpeciesBadge(this.species, {super.key, this.size = 44});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = speciesColor(species);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(size * 0.3),
-        border: Border.all(color: c, width: 1.5),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        (species ?? '?').substring(0, 1),
-        style: TextStyle(color: Color.lerp(c, Colors.black, 0.35), fontWeight: FontWeight.w800, fontSize: size * 0.42),
-      ),
-    );
-  }
-}
-
-/// The HerdCare mark: an Ankole cow's long lyre-shaped horns over a simple head.
-class HerdCareMark extends StatelessWidget {
-  final double width;
-  const HerdCareMark({super.key, this.width = 140});
-
-  @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size(width, width * 0.9), painter: _AnkolePainter());
-}
-
-class _AnkolePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size s) {
-    final w = s.width, h = s.height;
-    final horn = Paint()
-      ..color = AppColors.millet
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.07
-      ..strokeCap = StrokeCap.round;
-    // Long lyre-shaped horns: out from the head, then up, tips turning back in.
-    final left = Path()
-      ..moveTo(w * 0.44, h * 0.56)
-      ..cubicTo(w * 0.16, h * 0.56, w * 0.03, h * 0.34, w * 0.15, h * 0.05);
-    final right = Path()
-      ..moveTo(w * 0.56, h * 0.56)
-      ..cubicTo(w * 0.84, h * 0.56, w * 0.97, h * 0.34, w * 0.85, h * 0.05);
-    canvas.drawPath(left, horn);
-    canvas.drawPath(right, horn);
-    // Head: a soft shield narrowing to the muzzle.
-    final head = Path()
-      ..moveTo(w * 0.355, h * 0.51)
-      ..quadraticBezierTo(w * 0.50, h * 0.46, w * 0.645, h * 0.51)
-      ..lineTo(w * 0.585, h * 0.92)
-      ..quadraticBezierTo(w * 0.50, h * 1.0, w * 0.415, h * 0.92)
-      ..close();
-    canvas.drawPath(head, Paint()..color = AppColors.pasture);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

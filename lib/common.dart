@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'i18n.dart';
 import 'main.dart' show StartScreen;
 import 'offline.dart';
+import 'theme.dart';
 
 SupabaseClient get db => Supabase.instance.client;
 String get myId => db.auth.currentUser!.id;
@@ -497,7 +498,7 @@ Future<bool> postAlertDialog(BuildContext context) async {
               hint: const Text('Animals affected (optional)'),
               items: [
                 const DropdownMenuItem<String?>(value: null, child: Text('All animals')),
-                for (final s in addableSpecies) DropdownMenuItem<String?>(value: s, child: Text(s)),
+                for (final s in addableSpecies) DropdownMenuItem<String?>(value: s, child: SpeciesLabel(s)),
               ],
               onChanged: (v) => setD(() => species = v),
             ),

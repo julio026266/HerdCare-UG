@@ -66,7 +66,7 @@ class _AnimalsTabState extends State<AnimalsTab> {
                 DropdownButton<String>(
                   isExpanded: true,
                   value: species,
-                  items: [for (final s in addableSpecies) DropdownMenuItem(value: s, child: Text(s))],
+                  items: [for (final s in addableSpecies) DropdownMenuItem(value: s, child: SpeciesLabel(s))],
                   onChanged: (v) => setD(() => species = v!),
                 ),
                 TextField(

@@ -88,7 +88,7 @@ class _StartScreenState extends State<StartScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Center(child: HerdCareMark(width: 132)),
+                const Center(child: HerdCareMark(width: 156)),
                 const SizedBox(height: 18),
                 Text(
                   'HerdCare UG',

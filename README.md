@@ -102,7 +102,12 @@ Defined in `lib/theme.dart`, designed for farmers outdoors on low-cost phones:
 - **Animal colours:** cattle brown, poultry gold, pigs pink, goats & sheep green, rabbits
   blue, dogs & cats teal. They are used on lists, task cards and charts, and always shown
   beside the animal's name. Checked with a colour-blindness validator.
-- **Logo:** an Ankole cow's long horns (`HerdCareMark`, drawn in code).
+- **Logo:** original HerdCare emblem: a short-horned cow with a hen on its back, a pig and a goat on
+  the ground line, a shade tree, the sun and ploughed rows in a round frame (`HerdCareMark` in
+  `lib/brand.dart`). Below 56 px it switches to a simpler cow-and-hen version.
+- **Animal icons:** one silhouette per kind of animal (`SpeciesIcon`, `SpeciesBadge`, `SpeciesLabel`), shown
+  in the animal lists, Today screen, vet lists and the "pick an animal" menus, always beside the name.
+- **App icon:** `assets/icon/`. After `flutter create .`, run `dart run flutter_launcher_icons` once.
 - **Charts:** thin bars with rounded tops on a baseline, values only on the highest and
   latest month, tap a bar for its number.
 

@@ -144,7 +144,7 @@ class _VetDashboardState extends State<VetDashboard> {
         hint: const Text('All species'),
         items: [
           const DropdownMenuItem<String?>(value: null, child: Text('All species')),
-          for (final sp in addableSpecies) DropdownMenuItem<String?>(value: sp, child: Text(sp)),
+          for (final sp in addableSpecies) DropdownMenuItem<String?>(value: sp, child: SpeciesLabel(sp)),
         ],
         onChanged: (v) => setState(() => _species = v),
       ),
