@@ -102,10 +102,9 @@ Defined in `lib/theme.dart`, designed for farmers outdoors on low-cost phones:
 - **Animal colours:** cattle brown, poultry gold, pigs pink, goats & sheep green, rabbits
   blue, dogs & cats teal. They are used on lists, task cards and charts, and always shown
   beside the animal's name. Checked with a colour-blindness validator.
-- **Logo:** the owner's Herd Care Uganda logo (white line art of a cow, pig, goat and hen on green
-  #006B35). Full logo with the name on the start screen (`HerdCareLogo`); animals only in a round
-  badge for small spaces (`HerdCareMark`). Files in `assets/brand/`. The app icon and small badge
-  are cropped to the cow and goat in the middle of the logo, so they stay clear at phone-icon size.
+- **Logo:** the owner's Herd Care Uganda logo: a round green emblem (#007033) with a cow in front of a goat,
+  pig, dog and hen on grass, and the name below. Full logo on the start screen (`HerdCareLogo`); the round
+  emblem alone for small spaces (`HerdCareMark`) and the phone app icon (on white). Files in `assets/brand/`.
 - **Animal icons:** the owner's round line-art icons, one per livestock enterprise (`assets/brand/species/`):
   cow for cattle, goat, sheep, chicken for poultry (broilers and layers), pig for piggery and dog for pets
   (dogs and cats). Rabbits use a white silhouette in the same green circle until a rabbit icon is made.

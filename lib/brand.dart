@@ -77,9 +77,9 @@ String? _iconKey(String? species) => switch (species) {
     };
 
 /// Green behind the HerdCare logo artwork.
-const brandGreen = Color(0xFF006B35);
+const brandGreen = Color(0xFF007033);
 
-/// Full HerdCare Uganda logo (animals and name), from assets/brand/herdcare_logo.png.
+/// Full HerdCare Uganda logo (round emblem and name, see-through background), from assets/brand/herdcare_logo.png.
 class HerdCareLogo extends StatelessWidget {
   final double? width;
   const HerdCareLogo({super.key, this.width});
@@ -88,14 +88,11 @@ class HerdCareLogo extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         label: 'Herd Care Uganda',
         image: true,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Image.asset('assets/brand/herdcare_logo.png', width: width, fit: BoxFit.contain),
-        ),
+        child: Image.asset('assets/brand/herdcare_logo.png', width: width, fit: BoxFit.contain),
       );
 }
 
-/// The animals from the HerdCare logo without the name, in a round green badge (app bars, small spaces).
+/// The round HerdCare emblem without the name (app bars, small spaces).
 class HerdCareMark extends StatelessWidget {
   final double width;
   const HerdCareMark({super.key, this.width = 140});
@@ -104,9 +101,7 @@ class HerdCareMark extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         label: 'HerdCare UG',
         image: true,
-        child: ClipOval(
-          child: Image.asset('assets/brand/herdcare_emblem.png', width: width, height: width, fit: BoxFit.cover),
-        ),
+        child: Image.asset('assets/brand/herdcare_emblem.png', width: width, height: width, fit: BoxFit.contain),
       );
 }
 

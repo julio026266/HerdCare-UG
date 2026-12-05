@@ -36,5 +36,5 @@ flutter_launcher_icons:
   ios: true
   remove_alpha_ios: true
   image_path: "assets/icon/herdcare_icon.png"
-  adaptive_icon_background: "#006B35"
+  adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: "assets/icon/herdcare_icon_foreground.png"

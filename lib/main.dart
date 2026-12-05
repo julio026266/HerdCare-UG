@@ -89,7 +89,7 @@ class _StartScreenState extends State<StartScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // The logo already carries the name "Herd Care Uganda", so no separate title.
-                const Center(child: HerdCareLogo(width: 340)),
+                const Center(child: HerdCareLogo(width: 280)),
                 const SizedBox(height: 14),
                 Text(tr('For farmers and vets'),
                     textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: AppColors.inkSoft)),
