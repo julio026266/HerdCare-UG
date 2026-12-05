@@ -59,7 +59,7 @@ class _TodayTabState extends State<TodayTab> {
           .eq('status', 'active'));
       final prod = await Offline.list('today-production-$_farmId', () => db
           .from('animal_records')
-          .select('record_type, quantity, record_date')
+          .select('record_type, quantity, record_date, enterprise')
           .eq('farm_id', _farmId)
           .inFilter('record_type', ['milk', 'eggs'])
           .gte('record_date', weekAgo));
@@ -77,7 +77,8 @@ class _TodayTabState extends State<TodayTab> {
       setState(() {
         _tasks = tasks;
         _animals = animals;
-        _milk = prod.where((r) => r['record_type'] == 'milk').toList();
+        // Cow milk only here (goat milk is on the Production tab).
+        _milk = prod.where((r) => r['record_type'] == 'milk' && (r['enterprise'] ?? 'cattle') == 'cattle').toList();
         _eggs = prod.where((r) => r['record_type'] == 'eggs').toList();
         _alerts = alerts.where((a) => '${a['district']}'.toLowerCase() == district).toList();
         _workers = workers;
@@ -132,6 +133,7 @@ class _TodayTabState extends State<TodayTab> {
         'record_type': type,
         'quantity': qty,
         'unit': isMilk ? 'litres' : 'eggs',
+        'enterprise': isMilk ? 'cattle' : 'poultry',
         'notes': r['notes'],
         'record_date': todayIso,
         'created_by': myId,

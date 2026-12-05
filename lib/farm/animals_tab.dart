@@ -185,7 +185,7 @@ class _AnimalsTabState extends State<AnimalsTab> {
                 for (final a in shown)
                   ListTile(
                     leading: a['photo_path'] != null
-                        ? StoragePhoto(a['photo_path'] as String, size: 44)
+                        ? StoragePhoto(a['photo_path'] as String, size: 52, species: a['species'] as String?)
                         : SpeciesBadge(a['species'] as String?),
                     title: Text(animalLabel(a)),
                     subtitle: Text([
@@ -444,7 +444,7 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
   }
 
   Future<void> _setPhoto() async {
-    final source = await pickPhotoSource(context);
+    final source = await pickPhotoSource(context, species: _species, title: animalLabel(_a));
     if (source == null || !mounted) return;
     final path = await takeAndUploadPhoto(context, widget.farm['id'] as String, 'animals',
         source: source, fileName: _a['id'] as String);
@@ -487,7 +487,7 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
     final ok = await runAction(
       context,
       () async => await db.from('animals').update({'status': 'sold'}).eq('id', _a['id']),
-      'Marked as sold. Add the sale on the Money tab.',
+      'Marked as sold',
     );
     if (ok && mounted) Navigator.pop(context);
   }
@@ -519,14 +519,12 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
                 if (_a['photo_path'] != null)
                   GestureDetector(
                     onTap: _setPhoto,
-                    child: StoragePhoto(_a['photo_path'] as String, size: double.infinity, height: 220),
+                    child: StoragePhoto(_a['photo_path'] as String,
+                        size: double.infinity, height: 220, species: _species),
                   )
                 else
-                  OutlinedButton.icon(
-                    onPressed: _setPhoto,
-                    icon: const Icon(Icons.add_a_photo_outlined),
-                    label: Text(tr('Add photo')),
-                  ),
+                  // No photo yet: the enterprise icon fills the photo space; tap it to take one.
+                  PhotoSpace(_species, height: 200, onTap: _setPhoto),
                 if (_a['photo_path'] != null)
                   Align(
                     alignment: Alignment.centerRight,

@@ -132,17 +132,6 @@ String fmtDate(String? iso) {
 
 int daysFromToday(String isoDay) => DateTime.parse(isoDay).difference(today).inDays;
 
-String ugx(num? v) {
-  final n = (v ?? 0).round();
-  final s = n.abs().toString();
-  final b = StringBuffer();
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
-    b.write(s[i]);
-  }
-  return '${n < 0 ? '-' : ''}UGX $b';
-}
-
 String numText(num? v) {
   if (v == null) return '';
   return v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
@@ -259,6 +248,64 @@ String recordLabel(String type, String? species) {
   };
 }
 
+// ---------------------------------------------------------------- enterprises and production
+
+/// Livestock enterprises (production records are kept per enterprise).
+const enterprises = ['cattle', 'goats', 'sheep', 'poultry', 'pigs', 'rabbits', 'pets'];
+
+String? enterpriseOf(String? species) => switch (species) {
+      'Cattle' => 'cattle',
+      'Goat' => 'goats',
+      'Sheep' => 'sheep',
+      'Broilers' || 'Layers' || 'Poultry' => 'poultry',
+      'Pig' => 'pigs',
+      'Rabbit' => 'rabbits',
+      'Dog' || 'Cat' => 'pets',
+      _ => null,
+    };
+
+String enterpriseName(String e) => tr(switch (e) {
+      'cattle' => 'Cattle',
+      'goats' => 'Goats',
+      'sheep' => 'Sheep',
+      'poultry' => 'Poultry',
+      'pigs' => 'Piggery',
+      'rabbits' => 'Rabbits',
+      'pets' => 'Pets',
+      _ => e,
+    });
+
+/// A species that stands for the enterprise, for its icon and colour.
+String enterpriseSpecies(String e) => switch (e) {
+      'cattle' => 'Cattle',
+      'goats' => 'Goat',
+      'sheep' => 'Sheep',
+      'poultry' => 'Layers',
+      'pigs' => 'Pig',
+      'rabbits' => 'Rabbit',
+      _ => 'Dog',
+    };
+
+class ProductionItem {
+  final String type; // animal_records.record_type
+  final String label;
+  final String unit;
+  final bool total; // true: add up over the month (milk, eggs, feed); false: latest value (weight)
+  const ProductionItem(this.type, this.label, this.unit, {this.total = true});
+}
+
+/// What is measured for each enterprise. Amounts only: no money.
+List<ProductionItem> productionItems(String e) {
+  const feed = ProductionItem('feed', 'Feed used', 'kg');
+  const weight = ProductionItem('weight', 'Average weight', 'kg', total: false);
+  return switch (e) {
+    'cattle' || 'goats' => [const ProductionItem('milk', 'Milk', 'litres'), feed, weight],
+    'poultry' => [const ProductionItem('eggs', 'Eggs collected', 'eggs'), feed, weight,
+        const ProductionItem('mortality', 'Birds died', 'birds')],
+    _ => [feed, weight],
+  };
+}
+
 // ---------------------------------------------------------------- dialogs
 
 Future<DateTime?> pickDate(BuildContext context, DateTime initial) => showDatePicker(
@@ -366,11 +413,19 @@ Future<Position?> currentPosition(BuildContext context) async {
   }
 }
 
-/// Asks whether to use the camera or the gallery.
-Future<ImageSource?> pickPhotoSource(BuildContext context) => showModalBottomSheet<ImageSource>(
+/// Asks whether to use the camera or the gallery. Shows the enterprise icon and the animal's name.
+Future<ImageSource?> pickPhotoSource(BuildContext context, {String? species, String? title}) =>
+    showModalBottomSheet<ImageSource>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (species != null || title != null)
+            ListTile(
+              leading: SpeciesIcon(species, size: 48),
+              title: Text(title ?? species ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(tr('Photo')),
+            ),
+          if (species != null || title != null) const Divider(height: 1),
           ListTile(
             leading: const Icon(Icons.photo_camera),
             title: Text(tr('Take photo')),
@@ -409,26 +464,71 @@ class StoragePhoto extends StatelessWidget {
   final String path;
   final double size; // width (and height when [height] is not given)
   final double? height;
-  const StoragePhoto(this.path, {super.key, this.size = 56, this.height});
+  final String? species; // shows this enterprise's icon while loading or if the photo fails
+  const StoragePhoto(this.path, {super.key, this.size = 56, this.height, this.species});
 
   @override
   Widget build(BuildContext context) {
-    const placeholder = ColoredBox(
-      color: Color(0xFFE0E0E0),
-      child: Center(child: Icon(Icons.image_outlined, color: Colors.black38)),
-    );
+    final w = size, h = height ?? size;
+    final placeholder = PhotoSpace(species, width: w, height: h, caption: false);
     return FutureBuilder<String>(
       future: db.storage.from('farm-photos').createSignedUrl(path, 3600),
       builder: (context, snap) => ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: SizedBox(
-          width: size,
-          height: height ?? size,
+          width: w,
+          height: h,
           child: snap.hasData
               ? Image.network(snap.data!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder)
               : placeholder,
         ),
       ),
+    );
+  }
+}
+
+/// The space where an animal's photo goes. Shows the enterprise icon (cow, goat, sheep, chicken,
+/// pig, dog) until a photo is taken. With [onTap] it becomes the "add photo" button.
+class PhotoSpace extends StatelessWidget {
+  final String? species;
+  final double width;
+  final double height;
+  final VoidCallback? onTap;
+  final bool caption;
+  const PhotoSpace(this.species,
+      {super.key, this.width = double.infinity, this.height = 200, this.onTap, this.caption = true});
+
+  @override
+  Widget build(BuildContext context) {
+    final iconSize = (height < width ? height : width) * (caption ? 0.5 : 0.62);
+    final box = Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: AppColors.pastureSoft,
+        borderRadius: BorderRadius.circular(caption ? 16 : 8),
+        border: caption ? Border.all(color: AppColors.line) : null,
+      ),
+      alignment: Alignment.center,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        SpeciesIcon(species, size: iconSize),
+        if (caption) ...[
+          const SizedBox(height: 10),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            if (onTap != null) const Icon(Icons.add_a_photo_outlined, size: 20, color: AppColors.pasture),
+            if (onTap != null) const SizedBox(width: 8),
+            Text(tr(onTap != null ? 'Add photo' : 'No photo yet'),
+                style: TextStyle(
+                    color: onTap != null ? AppColors.pasture : AppColors.inkSoft, fontWeight: FontWeight.w700)),
+          ]),
+        ],
+      ]),
+    );
+    if (onTap == null) return box;
+    return Semantics(
+      button: true,
+      label: tr('Add photo'),
+      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(16), child: box),
     );
   }
 }

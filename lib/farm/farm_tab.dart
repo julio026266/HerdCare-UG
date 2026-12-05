@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
+import '../theme.dart';
 
 /// Farm details, GPS location, workers and the work they have done.
 class FarmTab extends StatefulWidget {
@@ -298,9 +299,12 @@ class _FarmTabState extends State<FarmTab> {
                       context: context,
                       builder: (_) => Dialog(child: StoragePhoto(t['photo_path'] as String, size: 320)),
                     ),
-                    child: StoragePhoto(t['photo_path'] as String),
+                    child: StoragePhoto(t['photo_path'] as String,
+                        species: t['animal'] is Map ? t['animal']['species'] as String? : null),
                   )
-                : const Icon(Icons.check_circle, color: Colors.green),
+                : t['animal'] is Map
+                    ? SpeciesBadge(t['animal']['species'] as String?, size: 48)
+                    : const Icon(Icons.check_circle, color: AppColors.pasture),
             title: Text('${t['title']}'),
             subtitle: Text([
               if (t['animal'] is Map) animalLabel(t['animal']),

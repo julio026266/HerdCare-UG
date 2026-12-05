@@ -7,7 +7,7 @@ login (tap the start screen 9 times quickly). Farm workers sign in through **My 
 and see the farms their owner added them to.
 
 - **Farm owners** add farms and animals (cattle, goats, sheep, broilers, layers, pigs,
-  rabbits, dogs, cats), keep records, track money and add workers.
+  rabbits, dogs, cats), keep health and production records, and add workers.
 - **Today screen**: greeting, district disease alerts, cows to milk and litres expected,
   broiler batch day, animals due to give birth, and the day's tasks with one-tap DONE.
 - **Health schedules** are created automatically when an animal is added
@@ -15,18 +15,27 @@ and see the farms their owner added them to.
   goats and sheep; rabies for dogs and cats; deworming). Recording a pregnancy sets the
   due date, a birth adds piglet iron injection or rabbit weaning, and a treatment adds a
   "check in 3 days" reminder.
-- **Workers** see the farm's animals and tasks (not money), tick tasks DONE and can add a photo.
+- **Workers** see the farm's animals, tasks and production records, tick tasks DONE, can add a
+  photo, and record milk, eggs, feed and weights.
 - **Emergency** red button sends the case with GPS location to approved vets and lists
   vets to call, nearest district first.
 - **Records tab** (from the original design): herd numbers, a 12-month births graph,
   death records, sick-animal reports with the vet handling each, a disease-signs guide,
   a report-sick button and a copyable farm records summary; district disease alerts sit
   beside it.
-- **Animal photos**: take or choose a photo on each animal's page. It shows in the animal
-  list and in the vet's view of the animal's history (vets only see photos of animals
-  they have a case for, or of farms shared with them).
-- **Money**: sales and costs per farm, monthly profit or loss, and a 6-month report to
-  copy for a SACCO or bank.
+- **Animal photos**: take or choose a photo on each animal's page. Until a photo is taken, the
+  photo space shows the enterprise's icon (cow, goat, sheep, chicken, pig, dog); tapping it
+  opens the camera, and the photo picker shows the same icon and the animal's name. Photos
+  show in the animal list and in the vet's view of the animal's history (vets only see photos
+  of animals they have a case for, or of farms shared with them).
+- **Production tab** (replaces Money; amounts only, no prices or profit): pick an enterprise
+  by its icon and record per day or per animal/batch:
+  - cattle and goats: milk (litres), feed used (kg), average weight (kg)
+  - poultry: eggs collected, feed used, average weight, birds died
+  - sheep, piggery, rabbits, pets: feed used, average weight
+  The month shows totals, litres or eggs per day, egg trays and laying rate, the latest
+  weight, a daily graph of milk or eggs, and a production report to copy for an extension
+  officer. Owners and workers both record; the Today screen's milk and eggs are included.
 - **Veterinarians** sign up, wait for approval, see emergencies first with the animal's
   history, call the farmer, open the location in maps, and post disease alerts.
 - **Admins** (hidden login: tap the start screen 9 times quickly) approve vets, assign
@@ -71,7 +80,7 @@ It ends with "ALL 28 TESTS PASSED (everything rolled back)".
 ### Offline
 
 The last data seen on each screen is saved on the phone. Without internet the app shows
-that data with a grey "Offline" bar, and changes (task DONE, records, milk, money,
+that data with a grey "Offline" bar, and changes (task DONE, records, milk, eggs, production,
 sick reports, emergencies, vet take/resolve) wait in a queue and are sent in order when
 the connection returns ("Send now" also sends them). Photos, adding workers, sharing
 with vets and creating farms need internet.
@@ -79,9 +88,9 @@ with vets and creating farms need internet.
 ### Who sees what
 
 - Farm owner: everything on their farms.
-- Workers: animals, records and tasks of farms they were added to; not money.
+- Workers: animals, records, production records and tasks of farms they were added to.
 - Vets: only animals with an open case or a case they took, and whole farms the owner
-  shared with them. Never money.
+  shared with them.
 - Admins: everything.
 
 ### Language
@@ -118,16 +127,17 @@ Defined in `lib/theme.dart`, designed for farmers outdoors on low-cost phones:
 
 ```
 lib/main.dart              start screen, login / sign-up, role routing
-lib/theme.dart             colours, font, logo, species colours
+lib/theme.dart             colours, font, species colours
+lib/brand.dart             logo and the enterprise icons
 lib/common.dart            shared helpers (formatting, dialogs, GPS, camera, calls)
 lib/offline.dart           saved data + send-later queue
-lib/i18n.dart              English / Luganda text
+lib/i18n.dart              English / Luganda / Runyankore text
 lib/admin_dashboard.dart
 lib/vet_dashboard.dart
 lib/farm/farm_home.dart    farm picker and bottom tabs
 lib/farm/today_tab.dart    the morning screen
 lib/farm/animals_tab.dart  animals list and one animal's records
-lib/farm/money_tab.dart
+lib/farm/production_tab.dart  production records per enterprise (no money)
 lib/farm/alerts_tab.dart
 lib/farm/farm_tab.dart     farm details, location, workers, work done
 lib/farm/emergency_screen.dart

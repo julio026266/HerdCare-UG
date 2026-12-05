@@ -7,10 +7,10 @@ import '../offline.dart';
 import 'alerts_tab.dart';
 import 'animals_tab.dart';
 import 'farm_tab.dart';
-import 'money_tab.dart';
+import 'production_tab.dart';
 import 'today_tab.dart';
 
-/// Home for farm owners and workers: Today, Animals, Money (owners), Alerts, Farm.
+/// Home for farm owners and workers: Today, Animals, Production, Records, Farm.
 class FarmHome extends StatefulWidget {
   final Json profile;
   const FarmHome({super.key, required this.profile});
@@ -70,7 +70,8 @@ class _FarmHomeState extends State<FarmHome> {
       (label: tr('Today'), icon: Icons.wb_sunny_outlined,
         page: TodayTab(farm: farm, profile: widget.profile, isOwner: owner)),
       (label: tr('Animals'), icon: Icons.pets, page: AnimalsTab(farm: farm, isOwner: owner)),
-      if (owner) (label: tr('Money'), icon: Icons.payments_outlined, page: MoneyTab(farm: farm)),
+      // Production records: amounts only (litres, eggs, kg), no money. Owners and workers both record.
+      (label: tr('Production'), icon: Icons.bar_chart, page: ProductionTab(farm: farm, isOwner: owner)),
       (label: tr('Records'), icon: Icons.assignment_outlined, page: AlertsTab(farm: farm)),
       (label: tr('Farm'), icon: Icons.home_work_outlined,
         page: FarmTab(farm: farm, isOwner: owner, onChanged: _load, onAddFarm: _createFarmDialog)),
@@ -152,7 +153,7 @@ class _FarmHomeState extends State<FarmHome> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('I own a farm', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 18)),
               const SizedBox(height: 8),
-              const Text('Create your farm to add animals, tasks, workers and money records.'),
+              const Text('Create your farm to add animals, tasks, workers and production records.'),
               const SizedBox(height: 12),
               FilledButton.icon(onPressed: _createFarmDialog, icon: const Icon(Icons.add), label: const Text('Create my farm')),
             ]),
