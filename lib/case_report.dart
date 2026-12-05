@@ -19,7 +19,7 @@ List<String> symptomChoices(String? species) {
     'Cattle' => ['Drop in milk', 'Swollen or hard udder', 'Bloated belly', 'Red or dark urine', 'Many ticks',
         'Blisters in mouth or feet', 'Abortion'],
     'Goat' || 'Sheep' => ['Bloated belly', 'Pale eyelids', 'Many ticks', 'Abortion', 'Blisters in mouth or feet'],
-    'Broilers' || 'Layers' || 'Poultry' => ['Drop in eggs', 'Twisted neck', 'Many birds dying', 'Swollen head',
+    _ when isFlock(species) => ['Drop in eggs', 'Twisted neck', 'Many birds dying', 'Swollen head',
         'Green or bloody droppings'],
     'Pig' => ['Red or purple skin patches', 'Cannot stand', 'Abortion', 'Piglets dying'],
     'Rabbit' => ['Runny nose (snuffles)', 'Swollen eyes', 'Head tilt'],

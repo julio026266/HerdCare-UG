@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../case_report.dart';
 import '../common.dart';
+import '../guides/poultry_guide.dart';
 import '../i18n.dart';
 import '../offline.dart';
 import 'emergency_screen.dart';
@@ -100,8 +101,8 @@ class _AnimalsTabState extends State<AnimalsTab> {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(born == null
-                      ? (species == 'Broilers' ? 'Hatch date (day 1) - needed for vaccines' : 'Date of birth (optional)')
-                      : '${species == 'Broilers' ? 'Hatched' : 'Born'} ${fmtDate(isoDate(born!))}'),
+                      ? (isFlock(species) ? tr('Hatch date (Day 1) - needed for the vaccine calendar') : 'Date of birth (optional)')
+                      : '${isFlock(species) ? tr('Hatched') : 'Born'} ${fmtDate(isoDate(born!))}'),
                   trailing: const Icon(Icons.calendar_month),
                   onTap: () async {
                     final d = await pickDate(ctx, born ?? today);
@@ -114,7 +115,17 @@ class _AnimalsTabState extends State<AnimalsTab> {
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+              FilledButton(
+                onPressed: () {
+                  // Every poultry reminder counts from the hatch date, so it is needed.
+                  if (isFlock(species) && born == null) {
+                    showMsg(ctx, tr('Choose the hatch date (or about when the birds hatched)'));
+                    return;
+                  }
+                  Navigator.pop(ctx, true);
+                },
+                child: const Text('Save'),
+              ),
             ],
           );
         },
@@ -132,7 +143,7 @@ class _AnimalsTabState extends State<AnimalsTab> {
           'breed': breed.text.trim().isEmpty ? null : breed.text.trim(),
           'sex': isFlock(species) ? null : sex,
           'flock_size': isFlock(species) ? (n < 1 ? 1 : n) : 1,
-          'birth_date': born == null ? (species == 'Broilers' ? todayIso : null) : isoDate(born!),
+          'birth_date': born == null ? null : isoDate(born!),
         }),
         'Animal added with its health schedule and predicted dates',
       );
@@ -192,8 +203,9 @@ class _AnimalsTabState extends State<AnimalsTab> {
                     subtitle: Text([
                       if (a['breed'] != null) a['breed'],
                       if (a['due_date'] != null) 'Due ${fmtDate(a['due_date'] as String?)}',
-                      if (a['species'] == 'Broilers' && a['birth_date'] != null)
-                        'Day ${1 - daysFromToday(a['birth_date'] as String)}',
+                      if (isFlock(a['species'] as String?) && a['birth_date'] != null)
+                        '${tr('Day')} ${1 - daysFromToday(a['birth_date'] as String)} '
+                            '(${tr('week')} ${(-daysFromToday(a['birth_date'] as String)) ~/ 7 + 1})',
                     ].join(' | ')),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
@@ -530,9 +542,11 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
                   if (_a['breed'] != null) 'Breed: ${_a['breed']}',
                   if (_a['sex'] != null) 'Sex: ${_a['sex']}',
                   if (_a['birth_date'] != null)
-                    '${_species == 'Broilers' ? 'Hatched' : 'Born'}: ${fmtDate(_a['birth_date'] as String?)}',
+                    '${isFlock(_species) ? 'Hatched' : 'Born'}: ${fmtDate(_a['birth_date'] as String?)}',
                   if (_a['due_date'] != null) 'Due to ${birthWord(_species)}: ${fmtDate(_a['due_date'] as String?)}',
                 ].join('\n')),
+                // Poultry: this week's heat, water, feed and target weight (MAAIF), with the calendar.
+                if (isFlock(_species)) ...[const SizedBox(height: 8), PoultryThisWeekCard(_a)],
                 const SizedBox(height: 12),
                 Row(children: [
                   Expanded(

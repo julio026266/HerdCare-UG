@@ -39,7 +39,8 @@ class SpeciesColors {
 
 Color speciesColor(String? species) => switch (species) {
       'Cattle' => SpeciesColors.cattle,
-      'Broilers' || 'Layers' || 'Poultry' => SpeciesColors.poultry,
+      'Broilers' || 'Layers' || 'Poultry' || 'Local chicken' || 'Improved chicken' || 'Turkey' || 'Duck' || 'Guinea fowl' =>
+        SpeciesColors.poultry,
       'Pig' => SpeciesColors.pigs,
       'Goat' || 'Sheep' => SpeciesColors.goatsSheep,
       'Rabbit' => SpeciesColors.rabbits,

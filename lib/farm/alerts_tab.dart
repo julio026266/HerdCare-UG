@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../case_report.dart';
 import '../common.dart';
+import '../guides/poultry_guide.dart';
 import '../i18n.dart';
 import '../offline.dart';
 import '../theme.dart';
@@ -266,6 +267,17 @@ class _AlertsTabState extends State<AlertsTab> {
       if (_cases.isEmpty) const ListTile(title: Text('No reports yet')),
       for (final c in _cases) _caseTile(c),
       const SizedBox(height: 8),
+      // MAAIF poultry guide and vaccination calendars.
+      Card(
+        color: AppColors.pastureSoft,
+        child: ListTile(
+          leading: const SpeciesIcon('Layers', size: 44),
+          title: Text(tr('Poultry guide'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(tr('Vaccination calendars, brooding, feeding, diseases (MAAIF)')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => PoultryGuideScreen.open(context),
+        ),
+      ),
       Card(
         child: ExpansionTile(
           leading: const Icon(Icons.health_and_safety_outlined),

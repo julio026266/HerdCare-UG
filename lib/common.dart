@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'districts.dart';
+import 'guides/poultry_data.dart';
 import 'i18n.dart';
 import 'main.dart' show StartScreen;
 import 'offline.dart';
@@ -162,9 +163,11 @@ String greeting() {
 
 // ---------------------------------------------------------------- species
 
-const addableSpecies = ['Cattle', 'Goat', 'Sheep', 'Broilers', 'Layers', 'Pig', 'Rabbit', 'Dog', 'Cat'];
+const addableSpecies = ['Cattle', 'Goat', 'Sheep', 'Broilers', 'Layers', 'Improved chicken', 'Local chicken', 'Turkey',
+  'Duck', 'Guinea fowl', 'Pig', 'Rabbit', 'Dog', 'Cat'];
 
-bool isFlock(String? species) => species == 'Broilers' || species == 'Layers' || species == 'Poultry';
+/// Poultry are kept as flocks (a number of birds with one hatch date).
+bool isFlock(String? species) => poultrySpecies.contains(species);
 
 String plural(String species, int n) {
   if (n == 1 || isFlock(species)) return species;
@@ -199,7 +202,7 @@ String birthNoun(String? species) => switch (species) {
     };
 
 IconData speciesIcon(String? s) => switch (s) {
-      'Broilers' || 'Layers' || 'Poultry' => Icons.egg_alt,
+      _ when isFlock(s) => Icons.egg_alt,
       'Dog' || 'Cat' => Icons.pets,
       _ => Icons.grass,
     };
@@ -228,7 +231,7 @@ List<RecordType> recordTypesFor(String? species) {
     'Goat' || 'Sheep' => [heat, preg, birth, const RecordType('weaning', 'Weaning'), dew, vacc, treat, weight, death, note],
     'Broilers' => [const RecordType('mortality', 'Mortality (deaths)', unit: 'birds'),
         const RecordType('feed', 'Feed used', unit: 'kg', product: true), const RecordType('weight', 'Average weight', unit: 'kg'), vacc, note],
-    'Layers' || 'Poultry' => [const RecordType('eggs', 'Eggs collected', unit: 'eggs'),
+    _ when isFlock(species) => [const RecordType('eggs', 'Eggs collected', unit: 'eggs'),
         const RecordType('feed', 'Feed used', unit: 'kg', product: true), const RecordType('mortality', 'Mortality (deaths)', unit: 'birds'), vacc, dew, note],
     'Pig' => [heat, preg, RecordType('birth', 'Farrowing', unit: 'piglets born'), const RecordType('weaning', 'Piglets weaned'),
         const RecordType('iron_injection', 'Iron injection', product: true), dew, treat, weight, death, note],
@@ -260,7 +263,7 @@ String? enterpriseOf(String? species) => switch (species) {
       'Cattle' => 'cattle',
       'Goat' => 'goats',
       'Sheep' => 'sheep',
-      'Broilers' || 'Layers' || 'Poultry' => 'poultry',
+      _ when isFlock(species) => 'poultry',
       'Pig' => 'pigs',
       'Rabbit' => 'rabbits',
       'Dog' || 'Cat' => 'pets',

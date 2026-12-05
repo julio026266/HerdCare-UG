@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'case_chat.dart';
 import 'common.dart';
+import 'guides/poultry_guide.dart';
 import 'i18n.dart';
 import 'offline.dart';
 import 'theme.dart';
@@ -245,7 +246,14 @@ class _VetDashboardState extends State<VetDashboard> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Veterinarian dashboard'),
-        actions: [logoutButton(context)],
+        actions: [
+          IconButton(
+            tooltip: tr('Poultry guide'),
+            icon: const Icon(Icons.menu_book),
+            onPressed: () => PoultryGuideScreen.open(context),
+          ),
+          logoutButton(context),
+        ],
       ),
       bottomNavigationBar: const SafeArea(child: OfflineBanner()),
       floatingActionButton: FloatingActionButton.extended(

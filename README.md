@@ -6,8 +6,9 @@ Three ways in, on the start screen: **Veterinarian**, **My farm**, and a hidden 
 login (tap the start screen 9 times quickly). Farm workers sign in through **My farm**
 and see the farms their owner added them to.
 
-- **Farm owners** add farms and animals (cattle, goats, sheep, broilers, layers, pigs,
-  rabbits, dogs, cats), keep health and production records, and add workers.
+- **Farm owners** add farms and animals (cattle, goats, sheep, broilers, layers, improved and
+  local chicken, turkeys, ducks, guinea fowl, pigs, rabbits, dogs, cats), keep health and
+  production records, and add workers.
 - **Today screen**: greeting, district disease alerts, cows to milk and litres expected,
   broiler batch day, animals due to give birth, and the day's tasks with one-tap DONE.
 - **Health schedules** are created automatically when an animal is added
@@ -15,6 +16,21 @@ and see the farms their owner added them to.
   goats and sheep; rabies for dogs and cats; deworming). Recording a pregnancy sets the
   due date, a birth adds piglet iron injection or rabbit weaning, and a treatment adds a
   "check in 3 days" reminder.
+- **Poultry (MAAIF manual)**: vaccination calendars and care reminders from the MAAIF *Poultry
+  Training Manual for Extension Workers in Uganda* (2019) for commercial broilers (Table 30),
+  commercial layers to 80 weeks (Table 29, with feed changes, lighting and the week-18 weight
+  check), improved chicken (Kuroiler, Sasso, Rainbow Rooster), local chicken, turkeys, ducks and
+  guinea fowl. Turkeys, ducks and guinea fowl get care reminders and a "plan vaccines with your
+  vet" reminder, as the manual gives no dated programme for them. Day 1 is the hatch day; every
+  poultry flock needs its hatch date. Each reminder carries how to do it (e.g. "in drinking water
+  or eye drop").
+  - Each flock's page has a **This week** card: brooder temperature, water and feed per bird
+    (and in total for the flock), target weight and lighting for its age, from the manual's tables.
+  - **Poultry guide** (Records tab, flock pages, vet dashboard): brooding, broilers, layers,
+    improved and local chicken, turkeys, ducks, guinea fowl, signs of disease and a disease table,
+    biosecurity, and safe vaccine handling (cold chain, water vaccination, Table 50).
+  - The calendars are in the `schedule_templates` table (columns `note`, `reference`), so admins
+    can adjust them in Supabase; `tools/poultry_calendar.py` generated them.
 - **Workers** see the farm's animals, tasks and production records, tick tasks DONE, can add a
   photo, and record milk, eggs, feed and weights.
 - **Emergency** red button sends the case with GPS location to approved vets and lists
@@ -169,6 +185,7 @@ lib/districts.dart         Uganda districts and regions (same list as the databa
 lib/case_report.dart       report a sick animal (signs, onset, number sick, treatment, photo, voice)
 lib/case_chat.dart         farm-vet chat on a case (text, voice notes, photos, live)
 lib/voice.dart             record and play voice notes
+lib/guides/                poultry guide, vaccination calendar, This week card, MAAIF tables
 lib/admin_dashboard.dart
 lib/vet_dashboard.dart
 lib/farm/farm_home.dart    farm picker and bottom tabs

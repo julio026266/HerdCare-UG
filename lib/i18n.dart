@@ -156,6 +156,14 @@ const _lg = <String, String>{
   'Not eating': 'Tekirya',
   'Diarrhoea': 'Ekiddukano',
   'Chat with the vet': "Nyumya n'omusawo w'ebisolo",
+  // poultry guide
+  'This week': 'Wiiki eno',
+  'week': 'wiiki',
+  'Day': 'Olunaku',
+  'Duck': 'Embaata',
+  'Guinea fowl': 'Enkofu',
+  'Vaccination calendar': "Kalenda y'okugema",
+  'Hatched': 'Yaalulwa',
 };
 
 const _nyn = <String, String>{

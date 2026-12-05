@@ -220,8 +220,8 @@ class _TodayTabState extends State<TodayTab> {
     }
     if (animals.length == 1) {
       final a = animals.first;
-      if (a['species'] == 'Broilers' && a['birth_date'] != null) {
-        return '${animalLabel(a)} - Day ${1 - daysFromToday(a['birth_date'] as String)}';
+      if (isFlock(a['species'] as String?) && a['birth_date'] != null) {
+        return '${animalLabel(a)} - ${tr('Day')} ${1 - daysFromToday(a['birth_date'] as String)}';
       }
       return animalLabel(a);
     }
@@ -384,6 +384,9 @@ class _TodayTabState extends State<TodayTab> {
               const SizedBox(height: 2),
               Text(_groupSubtitle(g), style: text.bodyMedium),
               if (product != null && !g.title.contains('$product')) Text('$product', style: text.bodySmall),
+              // How to do it (e.g. "In drinking water or eye drop"), from the MAAIF calendar.
+              if ((g.tasks.first['notes'] as String?)?.isNotEmpty ?? false)
+                Text('${g.tasks.first['notes']}', style: text.bodySmall),
               if (late)
                 Text('${tr('Late by')} ${-daysFromToday(g.due)} ${-daysFromToday(g.due) == 1 ? tr('day') : tr('days')}',
                     style: text.bodySmall?.copyWith(color: AppColors.emergency, fontWeight: FontWeight.w700)),
