@@ -102,9 +102,10 @@ Defined in `lib/theme.dart`, designed for farmers outdoors on low-cost phones:
 - **Animal colours:** cattle brown, poultry gold, pigs pink, goats & sheep green, rabbits
   blue, dogs & cats teal. They are used on lists, task cards and charts, and always shown
   beside the animal's name. Checked with a colour-blindness validator.
-- **Logo:** original HerdCare emblem: a short-horned cow with a hen on its back, a pig and a goat on
-  the ground line, a shade tree, the sun and ploughed rows in a round frame (`HerdCareMark` in
-  `lib/brand.dart`). Below 56 px it switches to a simpler cow-and-hen version.
+- **Logo:** the owner's Herd Care Uganda logo (white line art of a cow, pig, goat and hen on green
+  #006B35). Full logo with the name on the start screen (`HerdCareLogo`); animals only in a round
+  badge for small spaces (`HerdCareMark`). Files in `assets/brand/`. The app icon and small badge
+  are cropped to the cow and goat in the middle of the logo, so they stay clear at phone-icon size.
 - **Animal icons:** one silhouette per kind of animal (`SpeciesIcon`, `SpeciesBadge`, `SpeciesLabel`), shown
   in the animal lists, Today screen, vet lists and the "pick an animal" menus, always beside the name.
 - **App icon:** `assets/icon/`. After `flutter create .`, run `dart run flutter_launcher_icons` once.
