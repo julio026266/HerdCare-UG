@@ -130,6 +130,21 @@ const _lg = <String, String>{
   'Change photo': 'Kyusa ekifaananyi',
   'Take photo': 'Kuba ekifaananyi',
   'Choose from gallery': 'Londa mu bifaananyi',
+  // location and vet allocation
+  'My district': 'Disitulikiti yange',
+  'District where I work': 'Disitulikiti gye nkolera',
+  'Farm district': 'Disitulikiti ya faamu',
+  'Choose district': 'Londa disitulikiti',
+  'Type the district name': 'Wandiika erinnya lya disitulikiti',
+  'Vets near your farm': "Abasawo b'ebisolo okumpi ne faamu yo",
+  'I own a farm': 'Nina faamu',
+  'I work on a farm': 'Nkola ku faamu',
+  'Save farm location (stand on the farm)': 'Tereka ekifo kya faamu (yimirira ku faamu)',
+  'Farm location saved': 'Ekifo kya faamu kiterekeddwa',
+  'Accept': 'Kkiriza',
+  'Pass on': 'Wa omulala',
+  'Report sent to a vet in your district': "Lipooti etumiddwa omusawo w'ebisolo mu disitulikiti yo",
+  'Call': 'Kuba essimu',
 };
 
 const _nyn = <String, String>{
@@ -236,4 +251,16 @@ const _nyn = <String, String>{
   'Change photo': 'Hindura ekishushani',
   'Take photo': 'Kwata ekishushani',
   'Choose from gallery': 'Torana omu bishushani',
+  // location and vet allocation
+  'My district': 'Disitirikiti yangye',
+  'District where I work': 'Disitirikiti ei ninkorera',
+  'Farm district': 'Disitirikiti ya faamu',
+  'Choose district': 'Torana disitirikiti',
+  'Vets near your farm': "Abashaho b'ebitungwa ahaihi na faamu yaawe",
+  'I own a farm': 'Nyine faamu',
+  'I work on a farm': 'Ninkora aha faamu',
+  'Farm location saved': 'Omwanya gwa faamu gwabiikwa',
+  'Accept': 'Ikiriza',
+  'Report sent to a vet in your district': "Eriporoti yatwarwa omushaho w'ebitungwa omu disitirikiti yaawe",
+  'Call': 'Teera esimu',
 };

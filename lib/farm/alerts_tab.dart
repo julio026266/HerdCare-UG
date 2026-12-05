@@ -158,7 +158,7 @@ class _AlertsTabState extends State<AlertsTab> {
     final saved = await saveOp(
       context,
       Offline.insertOp('cases', {'animal_id': animalId, 'signs': text, 'reporter_id': myId}),
-      'Report sent to vets',
+      tr('Report sent to a vet in your district'),
     );
     if (saved && Offline.online.value) await _load();
   }
@@ -320,22 +320,26 @@ class _AlertsTabState extends State<AlertsTab> {
     ];
   }
 
-  Widget _caseTile(Json c) => ListTile(
-        leading: Icon(
-          c['status'] == 'resolved' ? Icons.check_circle : (c['is_emergency'] == true ? Icons.emergency : Icons.flag),
-          color: c['status'] == 'resolved' ? Colors.green : (c['is_emergency'] == true ? Colors.red : null),
-        ),
-        title: Text('${animalLabel(c['animal'])}: ${c['signs']}'),
-        subtitle: Text(switch (c['status']) {
-          'open' => '${tr('Waiting for a vet')} | ${fmtDate(c['created_at'] as String?)}',
-          'taken' => 'Being handled by ${nameOf(c['vet'], 'a vet')}'
-              '${c['vet'] is Map && c['vet']['phone'] != null ? ' (${c['vet']['phone']})' : ''}',
-          _ => 'Resolved by ${nameOf(c['vet'], 'a vet')}',
-        }),
-        trailing: c['status'] == 'taken' && c['vet'] is Map
-            ? IconButton(icon: const Icon(Icons.call), onPressed: () => callPhone(context, c['vet']['phone'] as String?))
-            : null,
-      );
+  Widget _caseTile(Json c) {
+    // The vet to call: the one handling the case, or the one it was sent to.
+    final vet = c['vet'] is Map ? c['vet'] : (c['status'] == 'open' && c['assigned'] is Map ? c['assigned'] : null);
+    return ListTile(
+      leading: Icon(
+        c['status'] == 'resolved' ? Icons.check_circle : (c['is_emergency'] == true ? Icons.emergency : Icons.flag),
+        color: c['status'] == 'resolved' ? Colors.green : (c['is_emergency'] == true ? Colors.red : null),
+      ),
+      title: Text('${animalLabel(c['animal'])}: ${c['signs']}'),
+      subtitle: Text('${caseStatusText(c)}\n${fmtDate(c['created_at'] as String?)}'),
+      isThreeLine: true,
+      trailing: c['status'] != 'resolved' && vet is Map && vet['phone'] != null
+          ? IconButton(
+              tooltip: '${tr('Call')} ${nameOf(vet)}',
+              icon: const Icon(Icons.call),
+              onPressed: () => callPhone(context, vet['phone'] as String?),
+            )
+          : null,
+    );
+  }
 
   List<Widget> _alertsView() {
     final district = '${widget.farm['district'] ?? ''}';

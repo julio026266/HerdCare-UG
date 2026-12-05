@@ -469,7 +469,7 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
     await saveOp(
       context,
       Offline.insertOp('cases', {'animal_id': _a['id'], 'signs': r['signs'], 'reporter_id': myId}),
-      'Report sent to vets',
+      tr('Report sent to a vet in your district'),
     );
   }
 

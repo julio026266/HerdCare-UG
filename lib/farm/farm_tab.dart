@@ -27,6 +27,7 @@ class _FarmTabState extends State<FarmTab> {
   List<Json> _workers = [];
   List<Json> _done = [];
   List<Json> _shares = [];
+  List<Json> _nearVets = []; // approved vets serving this farm's district, nearest first
   Json? _owner;
   bool _loading = true;
 
@@ -64,8 +65,18 @@ class _FarmTabState extends State<FarmTab> {
         owner = await Offline.one('farm-owner-$_farmId',
             () => db.from('profiles').select('full_name, phone').eq('id', widget.farm['owner_id']).single());
       }
+      final district = widget.farm['district'] as String?;
+      final region = regionOf(district);
+      final allVets = await Offline.list('near-vets-$_farmId', () => db
+          .from('profiles')
+          .select('id, full_name, phone, district, service_districts, available')
+          .eq('role', 'vet')
+          .eq('vet_status', 'approved'));
+      final near = allVets.where((v) => vetDistance(v, district) < 2 || (region != null && regionOf(v['district'] as String?) == region)).toList()
+        ..sort((a, b) => vetDistance(a, district).compareTo(vetDistance(b, district)));
       if (!mounted) return;
       setState(() {
+        _nearVets = near.take(8).toList();
         _workers = workers;
         _done = done;
         _owner = owner;
@@ -90,14 +101,51 @@ class _FarmTabState extends State<FarmTab> {
 
   Future<void> _editFarm() async {
     final f = widget.farm;
-    final r = await formDialog(context, title: 'Farm details', fields: [
-      field('name', 'Farm name', initial: f['name'] as String? ?? ''),
-      field('district', 'District', initial: f['district'] as String? ?? ''),
-      field('village', 'Village / parish', initial: f['village'] as String? ?? ''),
-    ]);
-    if (r == null || !mounted) return;
-    final ok = await runAction(context, () async => await db.from('farms').update(r).eq('id', _farmId), 'Saved');
-    if (ok) await widget.onChanged();
+    final name = TextEditingController(text: f['name'] as String? ?? '');
+    final village = TextEditingController(text: f['village'] as String? ?? '');
+    String? district = f['district'] as String?;
+    final formKey = GlobalKey<FormState>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Farm details')),
+        content: Form(
+          key: formKey,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              TextFormField(
+                controller: name,
+                decoration: InputDecoration(labelText: tr('Farm name')),
+                validator: (v) => (v ?? '').trim().isEmpty ? tr('Give the farm a name') : null,
+              ),
+              const SizedBox(height: 12),
+              DistrictField(initial: district, label: tr('Farm district'), onChanged: (d) => district = d),
+              const SizedBox(height: 12),
+              TextFormField(controller: village, decoration: InputDecoration(labelText: tr('Village / parish'))),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) Navigator.pop(ctx, true);
+            },
+            child: Text(tr('Save')),
+          ),
+        ],
+      ),
+    );
+    final row = {
+      'name': name.text.trim(),
+      'district': district,
+      'village': village.text.trim().isEmpty ? null : village.text.trim(),
+    };
+    name.dispose();
+    village.dispose();
+    if (ok != true || !mounted) return;
+    final saved = await runAction(context, () async => await db.from('farms').update(row).eq('id', _farmId), 'Saved');
+    if (saved) await widget.onChanged();
   }
 
   Future<void> _saveLocation() async {
@@ -143,7 +191,7 @@ class _FarmTabState extends State<FarmTab> {
     try {
       vets = await db
           .from('profiles')
-          .select('id, full_name, district, phone')
+          .select('id, full_name, district, phone, service_districts')
           .eq('role', 'vet')
           .eq('vet_status', 'approved')
           .order('full_name');
@@ -151,9 +199,8 @@ class _FarmTabState extends State<FarmTab> {
       if (mounted) showMsg(context, errorText(e));
       return;
     }
-    final district = '${widget.farm['district'] ?? ''}'.toLowerCase();
-    vets.sort((a, b) => ('${a['district']}'.toLowerCase() == district ? 0 : 1)
-        .compareTo('${b['district']}'.toLowerCase() == district ? 0 : 1));
+    final district = widget.farm['district'] as String?;
+    vets.sort((a, b) => vetDistance(a, district).compareTo(vetDistance(b, district)));
     final already = {for (final s in _shares) s['vet_id']};
     if (!mounted) return;
     final picked = await showDialog<Json>(
@@ -163,7 +210,7 @@ class _FarmTabState extends State<FarmTab> {
         children: [
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 24),
-            child: Text('The vet will see all animals and records on this farm (not money). You can stop sharing any time.',
+            child: Text('The vet will see all animals and records on this farm. You can stop sharing any time.',
                 style: TextStyle(fontSize: 13)),
           ),
           for (final v in vets.where((v) => !already.contains(v['id'])))
@@ -234,6 +281,34 @@ class _FarmTabState extends State<FarmTab> {
           ),
         ),
         const SizedBox(height: 12),
+        // Vets serving this farm's district: reports from this farm go to them first.
+        Text(tr('Vets near your farm'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+        Text(
+          '${tr('Sick-animal reports and emergencies from this farm go to a vet in')} ${f['district'] ?? tr('your district')} '
+          '${tr('first, then nearby vets.')}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        if (_nearVets.isEmpty)
+          ListTile(title: Text(tr('No approved vet in your area yet. Reports go to all vets.'))),
+        for (final v in _nearVets)
+          ListTile(
+            leading: const Icon(Icons.medical_services_outlined, color: AppColors.pasture),
+            title: Text(nameOf(v)),
+            subtitle: Text([
+              v['district'] == f['district']
+                  ? '${v['district']} (${tr('your district')})'
+                  : vetDistance(v, f['district'] as String?) == 1
+                      ? '${v['district']}, ${tr('also covers')} ${f['district']}'
+                      : '${v['district']}',
+              if (v['available'] == false) tr('away now'),
+            ].join(' | ')),
+            trailing: IconButton(
+              tooltip: tr('Call'),
+              icon: const Icon(Icons.call),
+              onPressed: () => callPhone(context, v['phone'] as String?),
+            ),
+          ),
+        const SizedBox(height: 12),
         if (widget.isOwner) ...[
           Row(children: [
             Expanded(child: Text(tr('Workers'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
@@ -243,7 +318,7 @@ class _FarmTabState extends State<FarmTab> {
             const ListTile(
               title: Text('No workers yet'),
               subtitle: Text('Workers sign up with "My farm", then you add them here by email. '
-                  'They see animals and tasks, but not money.'),
+                  'They see animals, tasks and production records.'),
             ),
           for (final w in _workers)
             ListTile(

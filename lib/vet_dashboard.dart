@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'common.dart';
+import 'i18n.dart';
 import 'offline.dart';
 import 'theme.dart';
 
@@ -30,7 +31,7 @@ class _VetDashboardState extends State<VetDashboard> {
   Future<void> _load() async {
     try {
       final profile = await Offline.one('profile', () => db.from('profiles').select().eq('id', myId).single());
-      // The database returns only open cases plus cases this vet has taken.
+      // The database returns cases assigned to this vet, open cases with no vet in their area, and this vet's own cases.
       final cases = await Offline.list('vet-cases', () => db
           .from('cases')
           .select(caseColumns)
@@ -49,7 +50,6 @@ class _VetDashboardState extends State<VetDashboard> {
         _cases = cases;
         _alerts = alerts;
         _shares = shares;
-        _zone ??= (profile['district'] as String?)?.trim().isEmpty ?? true ? null : profile['district'] as String;
         _loading = false;
       });
     } catch (e) {
@@ -96,11 +96,34 @@ class _VetDashboardState extends State<VetDashboard> {
     if (ok && Offline.online.value) await _load();
   }
 
+  /// Pass the case to the next vet in the area.
+  Future<void> _decline(Json c) async {
+    if (!Offline.online.value) {
+      showMsg(context, tr('Passing a case on needs internet'));
+      return;
+    }
+    if (!await confirm(context, tr('Pass this case on?'),
+        tr('It will go to the next vet in the area. Call the farmer first if you can help by phone.'),
+        ok: tr('Pass on'))) {
+      return;
+    }
+    if (!mounted) return;
+    final ok = await runAction(context, () async => await db.rpc('decline_case', params: {'p_case': c['id']}),
+        tr('Case passed to the next vet'));
+    if (ok) await _load();
+  }
+
+  Future<void> _setAvailable(bool v) async {
+    final ok = await runAction(context, () async => await db.from('profiles').update({'available': v}).eq('id', myId),
+        v ? tr('You will get new cases') : tr('New cases will go to other vets'));
+    if (ok) await _load();
+  }
+
   // ---------------------------------------------------------------- filters
 
   String? _caseZone(Json c) {
     final f = c['farmer'];
-    final d = f is Map ? f['district'] as String? : null;
+    final d = c['district'] as String? ?? (f is Map ? f['district'] as String? : null);
     return (d == null || d.trim().isEmpty) ? null : d.trim();
   }
 
@@ -168,7 +191,6 @@ class _VetDashboardState extends State<VetDashboard> {
     final r = await formDialog(context, title: 'My profile', fields: [
       field('full_name', 'Full name', initial: p['full_name'] as String? ?? ''),
       field('phone', 'Phone', initial: p['phone'] as String? ?? '', type: TextInputType.phone),
-      field('district', 'Location (district)', initial: p['district'] as String? ?? ''),
       field('license_number', 'Licence / registration number', initial: p['license_number'] as String? ?? ''),
       field('education', 'Education', initial: p['education'] as String? ?? ''),
       field('experience_years', 'Years of experience',
@@ -180,14 +202,40 @@ class _VetDashboardState extends State<VetDashboard> {
     if (ok) await _load();
   }
 
+  /// Home district and other districts covered decide which farms' cases come to this vet.
+  Future<void> _editDistricts() async {
+    final p = _profile!;
+    final home = await pickDistrict(context, current: p['district'] as String?, title: tr('District where I work'));
+    if (home == null || !mounted) return;
+    final current = [for (final d in (p['service_districts'] as List? ?? const [])) '$d']..remove(home);
+    final covers = await pickDistricts(context, current, exclude: home);
+    if (!mounted) return;
+    final ok = await runAction(
+      context,
+      () async => await db
+          .from('profiles')
+          .update({'district': home, 'service_districts': covers ?? current}).eq('id', myId),
+      tr('Districts saved'),
+    );
+    if (ok) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final uid = db.auth.currentUser?.id;
     final allMine = _cases.where((c) => c['vet_id'] == uid).toList();
     final handled = allMine.where((c) => c['status'] == 'resolved').length;
     final mine = allMine.where(_caseMatches).toList();
-    final open = _cases.where((c) => c['status'] == 'open').where(_caseMatches).toList();
+    final waiting = _cases.where((c) => c['status'] == 'open' && c['assigned_vet_id'] == uid).toList();
+    final pool = _cases
+        .where((c) => c['status'] == 'open' && c['vet_id'] == null && c['assigned_vet_id'] == null)
+        .where(_caseMatches)
+        .toList();
     final shownAlerts = _alerts.where(_alertMatches).toList();
+    final p = _profile;
+    final covers = [for (final d in (p?['service_districts'] as List? ?? const [])) '$d'];
+    final available = p?['available'] != false;
+    final title = Theme.of(context).textTheme.titleMedium;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Veterinarian dashboard'),
@@ -215,27 +263,56 @@ class _VetDashboardState extends State<VetDashboard> {
                       trailing: Text('$handled', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
                     ),
                   ),
+                  // Where this vet works: decides which farms' cases are sent here.
+                  Card(
+                    child: Column(children: [
+                      ListTile(
+                        leading: const Icon(Icons.location_on_outlined, color: AppColors.pasture),
+                        title: Text('${tr('My district')}: ${p?['district'] ?? tr('not set')}'),
+                        subtitle: Text(covers.isEmpty
+                            ? tr('Tap to add other districts you cover')
+                            : '${tr('Also covering')}: ${covers.join(', ')}'),
+                        trailing: const Icon(Icons.edit),
+                        onTap: _editDistricts,
+                      ),
+                      SwitchListTile(
+                        title: Text(tr('Available for new cases')),
+                        subtitle: Text(available
+                            ? tr('Cases from farms in your area come to you')
+                            : tr('Away: new cases go to other vets')),
+                        value: available,
+                        onChanged: _setAvailable,
+                      ),
+                    ]),
+                  ),
                   Card(
                     child: ListTile(
                       title: Text(nameOf(_profile, 'My profile')),
-                      subtitle: const Text('Credentials, contacts, education, location, experience'),
+                      subtitle: const Text('Credentials, contacts, education, experience'),
                       trailing: const Icon(Icons.edit),
                       onTap: _editProfile,
                     ),
                   ),
-                  _filters(),
                   for (final a in shownAlerts) alertCard(a),
                   const SizedBox(height: 8),
-                  Text('New farmer cases (${open.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
-                  if (open.isEmpty) const ListTile(title: Text('No new cases')),
-                  for (final c in open) _caseCard(c),
+                  Text('${tr('Assigned to you')} (${waiting.length})', style: title),
+                  Text(tr('Accept to handle the case, or pass it on. Emergencies move to the next vet after 15 minutes.'),
+                      style: Theme.of(context).textTheme.bodySmall),
+                  if (waiting.isEmpty) ListTile(title: Text(tr('No new cases for you'))),
+                  for (final c in waiting) _caseCard(c),
                   const SizedBox(height: 8),
-                  const Text('My cases', style: TextStyle(fontWeight: FontWeight.w600)),
+                  _filters(),
+                  Text('${tr('Open to all vets')} (${pool.length})', style: title),
+                  Text(tr('From areas where no vet is available. Any vet can take them.'),
+                      style: Theme.of(context).textTheme.bodySmall),
+                  if (pool.isEmpty) ListTile(title: Text(tr('None'))),
+                  for (final c in pool) _caseCard(c),
+                  const SizedBox(height: 8),
+                  Text(tr('My cases'), style: title),
                   if (mine.isEmpty) const ListTile(title: Text('None yet')),
                   for (final c in mine) _caseCard(c),
                   const SizedBox(height: 8),
-                  Text('Farms sharing records with me (${_shares.length})',
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text('Farms sharing records with me (${_shares.length})', style: title),
                   if (_shares.isEmpty) const ListTile(title: Text('None yet')),
                   for (final sh in _shares)
                     if (sh['farm'] is Map)
@@ -260,15 +337,24 @@ class _VetDashboardState extends State<VetDashboard> {
     final farmer = c['farmer'];
     final emergency = c['is_emergency'] == true;
     final contact = farmer is Map
-        ? [farmer['phone'], c['location_text'] ?? farmer['district']]
+        ? [farmer['phone'], c['district'] ?? farmer['district']]
             .where((x) => x != null && '$x'.isNotEmpty)
             .join(' | ')
         : '';
+    final assignedToMe = c['status'] == 'open' && c['assigned_vet_id'] == db.auth.currentUser?.id;
     final Widget action = switch (c['status']) {
+      'open' when assignedToMe => Wrap(spacing: 6, children: [
+          OutlinedButton(onPressed: () => _decline(c), child: Text(tr('Pass on'))),
+          FilledButton(onPressed: () => _take(c), child: Text(tr('Accept'))),
+        ]),
       'open' => FilledButton(onPressed: () => _take(c), child: const Text('Handle')),
       'taken' => OutlinedButton(onPressed: () => _resolve(c), child: const Text('Resolved')),
       _ => const Chip(label: Text('Resolved')),
     };
+    final place = [c['location_text'], c['district']].where((x) => x != null && '$x'.isNotEmpty).join(', ');
+    final waitedMin = c['assigned_at'] == null
+        ? null
+        : DateTime.now().difference(DateTime.parse(c['assigned_at'] as String).toLocal()).inMinutes;
     return Card(
       color: emergency && c['status'] != 'resolved' ? Colors.red.shade50 : null,
       shape: emergency
@@ -282,7 +368,15 @@ class _VetDashboardState extends State<VetDashboard> {
           Text('${nameOf(farmer)} - ${animalLabel(c['animal'])}', style: const TextStyle(fontWeight: FontWeight.w600)),
           Text('${c['signs']}'),
           if (contact.isNotEmpty) Text(contact, style: const TextStyle(color: Colors.black54)),
+          if (place.isNotEmpty && place != c['district'])
+            Text(place, style: const TextStyle(color: Colors.black54)),
           Text(fmtDate(c['created_at'] as String?), style: const TextStyle(color: Colors.black54, fontSize: 12)),
+          if (assignedToMe && waitedMin != null)
+            Text(
+              '${tr('Sent to you')} $waitedMin ${tr('min ago')}'
+              '${c['is_emergency'] == true ? ' - ${tr('moves to the next vet after 15 min')}' : ''}',
+              style: const TextStyle(color: AppColors.emergency, fontSize: 13, fontWeight: FontWeight.w600),
+            ),
           Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
             if (farmer is Map)
               IconButton(

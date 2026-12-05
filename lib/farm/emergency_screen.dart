@@ -25,6 +25,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
   bool _sent = false;
   bool _queued = false;
   String _where = '';
+  Json? _assigned; // the vet the emergency was sent to
 
   @override
   void initState() {
@@ -49,15 +50,12 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
           .order('species'));
       final vets = await Offline.list('vets', () => db
           .from('profiles')
-          .select('id, full_name, phone, district')
+          .select('id, full_name, phone, district, service_districts, available')
           .eq('role', 'vet')
           .eq('vet_status', 'approved'));
-      final district = '${widget.farm['district'] ?? ''}'.toLowerCase();
-      vets.sort((a, b) {
-        final ad = '${a['district']}'.toLowerCase() == district ? 0 : 1;
-        final bd = '${b['district']}'.toLowerCase() == district ? 0 : 1;
-        return ad.compareTo(bd);
-      });
+      // Nearest first: same district, vets covering it, same region, then the rest.
+      final district = widget.farm['district'] as String?;
+      vets.sort((a, b) => vetDistance(a, district).compareTo(vetDistance(b, district)));
       if (!mounted) return;
       setState(() {
         _animals = animals;
@@ -97,6 +95,17 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
       }));
       ok = true;
       queued = !sentNow;
+      if (sentNow) {
+        // The database picked a vet for this farm's district: show who, so the farmer can call them.
+        final rows = await db
+            .from('cases')
+            .select('assigned:profiles!cases_assigned_vet_id_fkey(full_name, phone, district)')
+            .eq('reporter_id', myId)
+            .eq('animal_id', _animalId!)
+            .order('created_at', ascending: false)
+            .limit(1);
+        if (rows.isNotEmpty && rows.first['assigned'] is Map) _assigned = Json.from(rows.first['assigned'] as Map);
+      }
     } catch (e) {
       if (mounted) showMsg(context, errorText(e));
     }
@@ -151,7 +160,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text('Approved vets see it at the top of their list, with the animal\'s history.',
+                const Text('It goes straight to a vet in your district, with your location and the animal\'s history.',
                     style: TextStyle(color: Colors.black54)),
               ] else
                 Card(
@@ -162,9 +171,23 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
                     title: Text(_queued ? 'No internet: emergency saved on this phone' : 'Emergency sent to vets'),
                     subtitle: Text(_queued
                         ? 'It will be sent automatically when there is internet. CALL A VET NOW below - phone calls work without internet.'
-                        : 'Sent $_where. Now call a vet below.'),
+                        : _assigned != null
+                            ? 'Sent $_where to ${nameOf(_assigned)} (${_assigned!['district'] ?? ''}). '
+                                'If they do not accept in 15 minutes it goes to the next vet.'
+                            : 'Sent $_where. No vet is free in your area, so all vets can see it. Call a vet below.'),
                   ),
                 ),
+              if (_sent && _assigned != null) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 56,
+                  child: FilledButton.icon(
+                    onPressed: () => callPhone(context, _assigned!['phone'] as String?),
+                    icon: const Icon(Icons.call),
+                    label: Text('${tr('Call')} ${nameOf(_assigned)} ${tr('now')}'),
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               Text('Call a vet${district.isEmpty ? '' : ' (nearest: $district first)'}',
                   style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -174,7 +197,11 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
                   child: ListTile(
                     leading: const Icon(Icons.medical_services),
                     title: Text(nameOf(v)),
-                    subtitle: Text('${v['district'] ?? ''}${v['phone'] != null ? ' | ${v['phone']}' : ''}'),
+                    subtitle: Text([
+                      v['district'] ?? '',
+                      if (v['phone'] != null) v['phone'],
+                      if (v['available'] == false) tr('away now'),
+                    ].join(' | ')),
                     trailing: IconButton.filled(
                       icon: const Icon(Icons.call),
                       onPressed: () => callPhone(context, v['phone'] as String?),

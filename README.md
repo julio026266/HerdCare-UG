@@ -36,10 +36,33 @@ and see the farms their owner added them to.
   The month shows totals, litres or eggs per day, egg trays and laying rate, the latest
   weight, a daily graph of milk or eggs, and a production report to copy for an extension
   officer. Owners and workers both record; the Today screen's milk and eggs are included.
-- **Veterinarians** sign up, wait for approval, see emergencies first with the animal's
-  history, call the farmer, open the location in maps, and post disease alerts.
-- **Admins** (hidden login: tap the start screen 9 times quickly) approve vets, assign
-  cases and manage disease alerts.
+- **Veterinarians** sign up with the district they work in (and any other districts they
+  cover), wait for approval, accept or pass on the cases assigned to them, see emergencies
+  first with the animal's history, call the farmer, open the location in maps, switch
+  themselves to "away", and post disease alerts.
+- **Admins** (hidden login: tap the start screen 9 times quickly) approve vets, see where
+  every case was sent and which districts have no vet, allocate cases, and manage disease
+  alerts.
+
+### Farm location and vet allocation
+
+- Everyone picks their **district from the list of Uganda's 135 districts plus Kampala** (table
+  `districts`, file `lib/districts.dart`); typed names are matched to the list.
+- **Farm owners create their farm while signing up**: farm name, district, village and the
+  farm's GPS location (taken by standing on the farm). Workers sign up without a farm and are
+  added by the owner. New farms and edits use the same district list.
+- **Every sick-animal report and emergency is assigned automatically** to one approved vet who
+  is available, in this order: a vet in the farm's district, then a vet who covers that
+  district, then a vet in the same region. Among those, the vet with the fewest open cases
+  gets it (then whoever was assigned longest ago).
+- The vet sees it under **Assigned to you** and taps **Accept** or **Pass on**. Passed-on cases
+  go to the next vet. A case nobody answers moves on automatically (**emergencies after 15
+  minutes, other reports after 12 hours**; a database job checks every 5 minutes). If no vet
+  is left in the area, the case is **open to all vets** and the admin sees the district
+  flagged.
+- Farmers see who their report was sent to, whether it was accepted, and a call button; the
+  emergency screen shows the assigned vet with a big **Call now** button. The Farm tab lists
+  **vets near your farm**.
 
 The backend is [Supabase](https://supabase.com) (project `frhfutoahxoxvgbahymj`).
 
@@ -89,8 +112,8 @@ with vets and creating farms need internet.
 
 - Farm owner: everything on their farms.
 - Workers: animals, records, production records and tasks of farms they were added to.
-- Vets: only animals with an open case or a case they took, and whole farms the owner
-  shared with them.
+- Vets: cases assigned to them, open cases with no vet in their area, cases they took, and
+  whole farms the owner shared with them. They cannot reroute a case except by passing it on.
 - Admins: everything.
 
 ### Language
@@ -132,6 +155,7 @@ lib/brand.dart             logo and the enterprise icons
 lib/common.dart            shared helpers (formatting, dialogs, GPS, camera, calls)
 lib/offline.dart           saved data + send-later queue
 lib/i18n.dart              English / Luganda / Runyankore text
+lib/districts.dart         Uganda districts and regions (same list as the database)
 lib/admin_dashboard.dart
 lib/vet_dashboard.dart
 lib/farm/farm_home.dart    farm picker and bottom tabs
@@ -194,13 +218,17 @@ In `ios/Runner/Info.plist`:
 The schema is in `supabase/migrations/` and is already applied to the Supabase project.
 
 Tables: `profiles`, `farms`, `farm_workers`, `animals`, `animal_records`, `tasks`,
-`schedule_templates`, `species_biology`, `farm_transactions`, `disease_alerts`, `cases`,
-`vet_shares`, plus private storage
+`schedule_templates`, `species_biology`, `districts`, `disease_alerts`, `cases`,
+`vet_shares` (and `farm_transactions`, no longer used by the app), plus private storage
 buckets `farm-photos` and `animal-photos`. Row level security is on for every table.
 
 The default health schedules live in `schedule_templates`. Admins can change them in the
 Supabase Table Editor (for example the PPR or FMD repeat interval) and new animals will
 use the new schedule.
+
+Tests: `supabase/tests/date_engine_test.sql` (date engine) and
+`supabase/tests/vet_allocation_test.sql` (23 checks: districts, who gets each case, who can see
+and take it, passing on, the 15-minute emergency rule). Both roll back everything they create.
 
 ```bash
 npx supabase login

@@ -132,7 +132,12 @@ class _LoginScreenState extends State<LoginScreen> {
   final _pw = TextEditingController();
   final _name = TextEditingController();
   final _phone = TextEditingController();
-  final _district = TextEditingController();
+  final _farmName = TextEditingController();
+  final _village = TextEditingController();
+  String? _district; // the user's district (vets: where they work)
+  List<String> _covers = []; // vets: other districts they cover
+  bool _ownsFarm = true; // farmers: owner (creates the farm now) or worker
+  double? _lat, _lng; // farm GPS, taken during sign-up
   bool _signUp = false;
   bool _busy = false;
 
@@ -159,7 +164,15 @@ class _LoginScreenState extends State<LoginScreen> {
             'role': widget.role == Role.vet ? 'vet' : 'farmer',
             'full_name': _name.text.trim(),
             'phone': _phone.text.trim(),
-            'district': _district.text.trim(),
+            'district': _district,
+            if (widget.role == Role.vet) 'service_districts': _covers,
+            if (widget.role == Role.farmer && _ownsFarm) ...{
+              'farm_name': _farmName.text.trim(),
+              'farm_district': _district,
+              'village': _village.text.trim(),
+              if (_lat != null) 'lat': _lat,
+              if (_lng != null) 'lng': _lng,
+            },
           },
         );
         if (res.session == null) {
@@ -185,10 +198,87 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
-    for (final c in [_email, _pw, _name, _phone, _district]) {
+    for (final c in [_email, _pw, _name, _phone, _farmName, _village]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _takeGps() async {
+    final pos = await currentPosition(context);
+    if (pos == null || !mounted) return;
+    setState(() {
+      _lat = pos.latitude;
+      _lng = pos.longitude;
+    });
+  }
+
+  /// District (everyone), farm details (farm owners), districts covered (vets).
+  List<Widget> _locationFields(InputDecoration Function(String) deco) {
+    final isVet = widget.role == Role.vet;
+    return [
+      DistrictField(
+        initial: _district,
+        label: tr(isVet ? 'District where I work' : 'My district'),
+        onChanged: (d) => setState(() {
+          _district = d;
+          _covers.remove(d);
+        }),
+      ),
+      const SizedBox(height: 16),
+      if (isVet) ...[
+        OutlinedButton.icon(
+          onPressed: () async {
+            final r = await pickDistricts(context, _covers, exclude: _district);
+            if (r != null) setState(() => _covers = r);
+          },
+          icon: const Icon(Icons.map_outlined),
+          label: Text(_covers.isEmpty
+              ? tr('Other districts I cover (optional)')
+              : '${tr('Also covering')}: ${_covers.join(', ')}'),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(tr('Cases from farms in your district come to you first.'),
+              style: Theme.of(context).textTheme.bodySmall),
+        ),
+        const SizedBox(height: 16),
+      ] else ...[
+        SegmentedButton<bool>(
+          segments: [
+            ButtonSegment(value: true, label: Text(tr('I own a farm'))),
+            ButtonSegment(value: false, label: Text(tr('I work on a farm'))),
+          ],
+          selected: {_ownsFarm},
+          onSelectionChanged: (v) => setState(() => _ownsFarm = v.first),
+        ),
+        const SizedBox(height: 16),
+        if (_ownsFarm) ...[
+          TextFormField(
+            controller: _farmName,
+            decoration: deco('Farm name'),
+            validator: (v) => (v ?? '').trim().isEmpty ? tr('Give the farm a name') : null,
+          ),
+          const SizedBox(height: 16),
+          TextFormField(controller: _village, decoration: deco('Village / parish')),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _takeGps,
+            icon: Icon(_lat != null ? Icons.check_circle : Icons.my_location,
+                color: _lat != null ? AppColors.pasture : null),
+            label: Text(tr(_lat != null ? 'Farm location saved' : 'Save farm location (stand on the farm)')),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(tr('Vets in your district get your sick-animal reports and find you with this location.'),
+                style: Theme.of(context).textTheme.bodySmall),
+          ),
+        ] else
+          Text(tr('Ask the farm owner to add you as a worker after you sign up.'),
+              style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 16),
+      ],
+    ];
   }
 
   @override
@@ -218,8 +308,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     : 'Enter a valid phone number',
               ),
               const SizedBox(height: 16),
-              TextFormField(controller: _district, decoration: deco('District')),
-              const SizedBox(height: 16),
+              ..._locationFields(deco),
             ],
             TextFormField(
               controller: _email,

@@ -4,6 +4,7 @@ import '../common.dart';
 import '../i18n.dart';
 import '../main.dart' show LanguageSwitch;
 import '../offline.dart';
+import '../theme.dart';
 import 'alerts_tab.dart';
 import 'animals_tab.dart';
 import 'farm_tab.dart';
@@ -120,18 +121,71 @@ class _FarmHomeState extends State<FarmHome> {
   }
 
   Future<void> _createFarmDialog() async {
-    final r = await formDialog(context, title: 'New farm', ok: 'Create', fields: [
-      field('name', 'Farm name (e.g. Kachenche farm)'),
-      field('district', 'District', initial: widget.profile['district'] as String? ?? ''),
-      field('village', 'Village / parish'),
-    ]);
-    if (r == null || !mounted) return;
-    if ((r['name'] ?? '').isEmpty) {
-      showMsg(context, 'Give the farm a name');
-      return;
-    }
+    final name = TextEditingController();
+    final village = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    String? district = widget.profile['district'] as String?;
+    double? lat, lng;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(tr('New farm')),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                TextFormField(
+                  controller: name,
+                  decoration: InputDecoration(labelText: tr('Farm name (e.g. Kachenche farm)')),
+                  validator: (v) => (v ?? '').trim().isEmpty ? tr('Give the farm a name') : null,
+                ),
+                const SizedBox(height: 12),
+                DistrictField(initial: district, label: tr('Farm district'), onChanged: (d) => district = d),
+                const SizedBox(height: 12),
+                TextFormField(controller: village, decoration: InputDecoration(labelText: tr('Village / parish'))),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final pos = await currentPosition(ctx);
+                    if (pos != null) {
+                      setD(() {
+                        lat = pos.latitude;
+                        lng = pos.longitude;
+                      });
+                    }
+                  },
+                  icon: Icon(lat != null ? Icons.check_circle : Icons.my_location,
+                      color: lat != null ? AppColors.pasture : null),
+                  label: Text(tr(lat != null ? 'Farm location saved' : 'Save farm location (stand on the farm)')),
+                ),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) Navigator.pop(ctx, true);
+              },
+              child: Text(tr('Create')),
+            ),
+          ],
+        ),
+      ),
+    );
+    final row = {
+      'name': name.text.trim(),
+      'district': district,
+      'village': village.text.trim().isEmpty ? null : village.text.trim(),
+      'lat': lat,
+      'lng': lng,
+    };
+    name.dispose();
+    village.dispose();
+    if (ok != true || !mounted) return;
     try {
-      final f = await db.from('farms').insert(r).select().single();
+      final f = await db.from('farms').insert(row).select().single();
       _farmId = f['id'] as String;
       _tab = 0;
       await _load();

@@ -66,11 +66,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
       builder: (ctx) => SimpleDialog(
         title: Text('Allocate a case to ${nameOf(vet)}'),
         children: [
-          for (final c in _openCases)
+          for (final c in [..._openCases]
+            ..sort((a, b) => vetDistance(vet, a['district'] as String?).compareTo(vetDistance(vet, b['district'] as String?))))
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, c),
               child: Text('${c['is_emergency'] == true ? 'EMERGENCY - ' : ''}'
-                  '${nameOf(c['farmer'])} - ${animalLabel(c['animal'])}: ${c['signs']}'),
+                  '${c['district'] ?? ''}: ${nameOf(c['farmer'])} - ${animalLabel(c['animal'])}: ${c['signs']}'),
             ),
         ],
       ),
@@ -78,10 +79,35 @@ class _AdminDashboardState extends State<AdminDashboard> {
     if (picked == null || !mounted) return;
     final ok = await runAction(
       context,
-      () async => await db.from('cases').update({'vet_id': vet['id'], 'status': 'taken'}).eq('id', picked['id']),
+      () async => await db.from('cases').update({
+        'vet_id': vet['id'],
+        'status': 'taken',
+        'assigned_vet_id': vet['id'],
+        'assigned_at': DateTime.now().toUtc().toIso8601String(),
+        'assignment': 'admin',
+      }).eq('id', picked['id']),
       'Case allocated to ${nameOf(vet)}',
     );
     if (ok) await _load();
+  }
+
+  List<String> get _noVetDistricts => {
+        for (final c in _openCases)
+          if (c['assigned_vet_id'] == null && c['vet_id'] == null) '${c['district'] ?? 'Unknown'}',
+      }.toList()
+        ..sort();
+
+  String _routeText(Json c) {
+    final a = c['assigned'];
+    if (a is! Map) return 'No vet available nearby: open to all vets';
+    final how = switch (c['assignment']) {
+      'district' => 'vet in the same district',
+      'service_area' => 'vet who covers this district',
+      'region' => 'nearest vet in the region',
+      'admin' => 'allocated by admin',
+      _ => 'assigned',
+    };
+    return 'Waiting for ${nameOf(a)} (${a['district'] ?? ''}) - $how';
   }
 
   Future<void> _endAlert(Json a) async {
@@ -137,17 +163,37 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   for (final v in _verified)
                     ListTile(
                       title: Text(nameOf(v)),
-                      subtitle: Text(v['district'] as String? ?? ''),
+                      subtitle: Text([
+                        v['district'] ?? 'No district',
+                        if ((v['service_districts'] as List? ?? const []).isNotEmpty)
+                          'also ${(v['service_districts'] as List).join(', ')}',
+                        if (v['available'] == false) 'away',
+                        '${_openCases.where((c) => c['assigned_vet_id'] == v['id']).length} waiting',
+                      ].join(' | ')),
                       trailing: TextButton(onPressed: () => _allocate(v), child: const Text('Allocate case')),
                     ),
                   const Divider(),
                   Text('Open cases (${_openCases.length})', style: heading),
+                  if (_noVetDistricts.isNotEmpty)
+                    Card(
+                      color: const Color(0xFFFFF4D6),
+                      child: ListTile(
+                        leading: const Icon(Icons.warning_amber),
+                        title: const Text('Districts with cases but no vet available'),
+                        subtitle: Text('${_noVetDistricts.join(', ')}. These cases are open to all vets; '
+                            'approve or recruit vets for these districts, or allocate the cases.'),
+                      ),
+                    ),
                   for (final c in _openCases)
                     ListTile(
                       leading: Icon(c['is_emergency'] == true ? Icons.emergency : Icons.flag,
                           color: c['is_emergency'] == true ? Colors.red : null),
                       title: Text('${nameOf(c['farmer'])} - ${animalLabel(c['animal'])}'),
-                      subtitle: Text('${c['signs']} | ${fmtDate(c['created_at'] as String?)}'),
+                      subtitle: Text([
+                        '${c['signs']}',
+                        '${c['district'] ?? 'No district'} | ${fmtDate(c['created_at'] as String?)}',
+                        _routeText(c),
+                      ].join('\n')),
                     ),
                   const Divider(),
                   Text('Active disease alerts (${_alerts.length})', style: heading),

@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'districts.dart';
 import 'i18n.dart';
 import 'main.dart' show StartScreen;
 import 'offline.dart';
@@ -649,6 +650,151 @@ Future<bool> postAlertDialog(BuildContext context) async {
 
 // Case query with the animal, farmer and vet attached.
 const caseColumns = 'id, signs, status, created_at, vet_id, farmer_id, is_emergency, lat, lng, location_text, '
+    'district, assigned_vet_id, assigned_at, assignment, '
     'animal:animals(id, species, tag, breed, sex, birth_date, due_date, flock_size, photo_path), '
     'farmer:profiles!cases_farmer_id_fkey(full_name, phone, district), '
-    'vet:profiles!cases_vet_id_fkey(full_name, phone)';
+    'vet:profiles!cases_vet_id_fkey(full_name, phone, district), '
+    'assigned:profiles!cases_assigned_vet_id_fkey(full_name, phone, district)';
+
+// ---------------------------------------------------------------- districts and vet allocation
+
+String? regionOf(String? district) => district == null ? null : ugandaDistricts[district];
+
+/// Sorts vets: same district first, then vets covering the district, then the same region.
+int vetDistance(Json vet, String? district) {
+  if (district == null) return 3;
+  if (vet['district'] == district) return 0;
+  final covers = vet['service_districts'];
+  if (covers is List && covers.contains(district)) return 1;
+  final region = regionOf(district);
+  if (region != null && regionOf(vet['district'] as String?) == region) return 2;
+  return 3;
+}
+
+/// Searchable list of Uganda's districts. Returns the chosen district.
+Future<String?> pickDistrict(BuildContext context, {String? current, String? title}) =>
+    showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => _DistrictSheet(title: title ?? tr('Choose district'), current: current),
+    );
+
+/// Several districts (for vets: other districts they cover).
+Future<List<String>?> pickDistricts(BuildContext context, List<String> current, {String? exclude}) =>
+    showModalBottomSheet<List<String>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => _DistrictSheet(
+          title: tr('Other districts I cover'), multi: true, selected: current.toSet(), exclude: exclude),
+    );
+
+class _DistrictSheet extends StatefulWidget {
+  final String title;
+  final String? current;
+  final bool multi;
+  final Set<String> selected;
+  final String? exclude;
+  const _DistrictSheet({required this.title, this.current, this.multi = false, this.selected = const <String>{}, this.exclude});
+
+  @override
+  State<_DistrictSheet> createState() => _DistrictSheetState();
+}
+
+class _DistrictSheetState extends State<_DistrictSheet> {
+  String _q = '';
+  late final Set<String> _picked = {...widget.selected};
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.trim().toLowerCase();
+    final names = ugandaDistricts.keys
+        .where((d) => d != widget.exclude && (q.isEmpty || d.toLowerCase().contains(q)))
+        .toList();
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.85,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Row(children: [
+              Expanded(child: Text(widget.title, style: Theme.of(context).textTheme.titleLarge)),
+              if (widget.multi)
+                FilledButton(onPressed: () => Navigator.pop(context, _picked.toList()..sort()), child: Text(tr('Done'))),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextField(
+              autofocus: true,
+              decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr('Type the district name')),
+              onChanged: (v) => setState(() => _q = v),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              itemCount: names.length,
+              itemBuilder: (_, i) {
+                final d = names[i];
+                if (widget.multi) {
+                  return CheckboxListTile(
+                    value: _picked.contains(d),
+                    title: Text(d),
+                    subtitle: Text(tr(ugandaDistricts[d]!)),
+                    onChanged: (v) => setState(() => v == true ? _picked.add(d) : _picked.remove(d)),
+                  );
+                }
+                return ListTile(
+                  title: Text(d),
+                  subtitle: Text(tr(ugandaDistricts[d]!)),
+                  trailing: d == widget.current ? const Icon(Icons.check, color: AppColors.pasture) : null,
+                  onTap: () => Navigator.pop(context, d),
+                );
+              },
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// A form field that opens the district list. Required unless [optional].
+class DistrictField extends FormField<String> {
+  DistrictField({super.key, String? initial, required ValueChanged<String?> onChanged, String? label, bool optional = false})
+      : super(
+          initialValue: ugandaDistricts.containsKey(initial) ? initial : null,
+          validator: (v) => optional || (v != null && v.isNotEmpty) ? null : tr('Choose the district'),
+          builder: (state) => InkWell(
+            onTap: () async {
+              final d = await pickDistrict(state.context, current: state.value, title: label);
+              if (d != null) {
+                state.didChange(d);
+                onChanged(d);
+              }
+            },
+            child: InputDecorator(
+              decoration: InputDecoration(
+                labelText: label ?? tr('District'),
+                border: const OutlineInputBorder(),
+                errorText: state.errorText,
+                suffixIcon: const Icon(Icons.arrow_drop_down),
+              ),
+              isEmpty: state.value == null,
+              child: Text(state.value ?? ''),
+            ),
+          ),
+        );
+}
+
+/// Where a farmer's case is: who it was sent to, who is handling it.
+String caseStatusText(Json c) {
+  final vet = c['vet'];
+  final assigned = c['assigned'];
+  if (c['status'] == 'resolved') return '${tr('Resolved by')} ${nameOf(vet, 'a vet')}';
+  if (vet is Map) return '${tr('Being handled by')} ${nameOf(vet)}${vet['phone'] != null ? ' (${vet['phone']})' : ''}';
+  if (assigned is Map) {
+    return '${tr('Sent to')} ${nameOf(assigned)}${assigned['district'] != null ? ' (${assigned['district']})' : ''}'
+        ' - ${tr('waiting for the vet to accept')}';
+  }
+  return tr('No vet in your district yet: sent to all vets');
+}
