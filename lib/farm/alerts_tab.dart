@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../case_report.dart';
 import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
@@ -118,49 +119,18 @@ class _AlertsTabState extends State<AlertsTab> {
   Future<void> _reportSick() async {
     final active = _animals.where((a) => a['status'] == 'active').toList();
     if (active.isEmpty) {
-      showMsg(context, 'Add the animal on the Animals tab first');
+      showMsg(context, tr('Add the animal on the Animals tab first'));
       return;
     }
-    String animalId = active.first['id'] as String;
-    final signs = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: Text(tr('Report sick animal')),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButton<String>(
-              isExpanded: true,
-              value: animalId,
-              items: [for (final a in active) DropdownMenuItem(value: a['id'] as String, child: Text(animalLabel(a)))],
-              onChanged: (v) => setD(() => animalId = v!),
-            ),
-            TextField(
-              controller: signs,
-              maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Disease signs seen (e.g. fever, not eating)'),
-            ),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send to vets')),
-          ],
-        ),
-      ),
-    );
-    final text = signs.text.trim();
-    signs.dispose();
-    if (ok != true || !mounted) return;
-    if (text.isEmpty) {
-      showMsg(context, 'Describe the signs you saw');
-      return;
-    }
-    final saved = await saveOp(
-      context,
-      Offline.insertOp('cases', {'animal_id': animalId, 'signs': text, 'reporter_id': myId}),
-      tr('Report sent to a vet in your district'),
-    );
-    if (saved && Offline.online.value) await _load();
+    final caseId = await reportSickAnimal(context, animals: active);
+    if (!mounted) return;
+    if (caseId != null) await openCaseChat(context, caseId);
+    if (mounted && Offline.online.value) await _load();
+  }
+
+  Future<void> _openChat(Json c) async {
+    await openCaseChat(context, c['id'] as String);
+    if (mounted) setState(() {}); // refresh the new-message dots
   }
 
   String _summaryText() {
@@ -323,6 +293,7 @@ class _AlertsTabState extends State<AlertsTab> {
   Widget _caseTile(Json c) {
     // The vet to call: the one handling the case, or the one it was sent to.
     final vet = c['vet'] is Map ? c['vet'] : (c['status'] == 'open' && c['assigned'] is Map ? c['assigned'] : null);
+    final queued = c['id'] == null; // saved offline, not sent yet
     return ListTile(
       leading: Icon(
         c['status'] == 'resolved' ? Icons.check_circle : (c['is_emergency'] == true ? Icons.emergency : Icons.flag),
@@ -331,13 +302,26 @@ class _AlertsTabState extends State<AlertsTab> {
       title: Text('${animalLabel(c['animal'])}: ${c['signs']}'),
       subtitle: Text('${caseStatusText(c)}\n${fmtDate(c['created_at'] as String?)}'),
       isThreeLine: true,
-      trailing: c['status'] != 'resolved' && vet is Map && vet['phone'] != null
-          ? IconButton(
-              tooltip: '${tr('Call')} ${nameOf(vet)}',
-              icon: const Icon(Icons.call),
-              onPressed: () => callPhone(context, vet['phone'] as String?),
-            )
-          : null,
+      onTap: queued ? null : () => _openChat(c),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (!queued)
+          Badge(
+            isLabelVisible: hasUnread(c),
+            backgroundColor: AppColors.emergency,
+            smallSize: 10,
+            child: IconButton(
+              tooltip: tr('Chat with the vet'),
+              icon: const Icon(Icons.chat_bubble_outline),
+              onPressed: () => _openChat(c),
+            ),
+          ),
+        if (c['status'] != 'resolved' && vet is Map && vet['phone'] != null)
+          IconButton(
+            tooltip: '${tr('Call')} ${nameOf(vet)}',
+            icon: const Icon(Icons.call),
+            onPressed: () => callPhone(context, vet['phone'] as String?),
+          ),
+      ]),
     );
   }
 

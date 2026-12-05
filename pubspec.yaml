@@ -17,6 +17,9 @@ dependencies:
   shared_preferences: 2.5.6  # offline cache, sync queue, language
   google_fonts: 9.0.0        # Atkinson Hyperlegible (fetched once, then kept on the phone)
   flutter_svg: 2.3.0         # logo and animal icons (newest release that supports Dart 3.9)
+  record: 6.2.1              # voice notes in the vet chat (7.x needs Dart 3.12)
+  audioplayers: 6.8.1        # play voice notes
+  path_provider: 2.1.5       # temporary file while recording (2.1.6 needs Dart 3.10)
 
 dev_dependencies:
   flutter_test:

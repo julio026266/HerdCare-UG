@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../case_report.dart';
 import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
@@ -457,20 +458,10 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
     if (ok) await _load();
   }
 
+  /// Full report (signs, since when, how many, treatment, photo, voice note), then the chat with the vet.
   Future<void> _reportSick() async {
-    final r = await formDialog(context, title: 'Report sick animal', ok: 'Send to vets', fields: [
-      field('signs', 'Disease signs seen (e.g. not eating, fever)'),
-    ]);
-    if (r == null || !mounted) return;
-    if ((r['signs'] ?? '').isEmpty) {
-      showMsg(context, 'Describe the signs you saw');
-      return;
-    }
-    await saveOp(
-      context,
-      Offline.insertOp('cases', {'animal_id': _a['id'], 'signs': r['signs'], 'reporter_id': myId}),
-      tr('Report sent to a vet in your district'),
-    );
+    final caseId = await reportSickAnimal(context, animals: [_a], animalId: _a['id'] as String);
+    if (caseId != null && mounted) await openCaseChat(context, caseId);
   }
 
   Future<void> _remove() async {

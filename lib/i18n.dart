@@ -145,6 +145,17 @@ const _lg = <String, String>{
   'Pass on': 'Wa omulala',
   'Report sent to a vet in your district': "Lipooti etumiddwa omusawo w'ebisolo mu disitulikiti yo",
   'Call': 'Kuba essimu',
+  // reporting and chat
+  'Chat': 'Nyumya',
+  'Write a message': 'Wandiika obubaka',
+  'Record a voice note': 'Kwata eddoboozi',
+  'Send to the vet': "Weereza omusawo w'ebisolo",
+  'When did it start?': 'Kyatandika ddi?',
+  'today': 'leero',
+  'Fever': 'Omusujja',
+  'Not eating': 'Tekirya',
+  'Diarrhoea': 'Ekiddukano',
+  'Chat with the vet': "Nyumya n'omusawo w'ebisolo",
 };
 
 const _nyn = <String, String>{
@@ -263,4 +274,10 @@ const _nyn = <String, String>{
   'Accept': 'Ikiriza',
   'Report sent to a vet in your district': "Eriporoti yatwarwa omushaho w'ebitungwa omu disitirikiti yaawe",
   'Call': 'Teera esimu',
+  // reporting and chat
+  'Write a message': 'Handiika obutumwa',
+  'Send to the vet': "Ohereze omushaho w'ebitungwa",
+  'today': 'erizooba',
+  'Fever': 'Omuswija',
+  'Not eating': 'Tikirikurya',
 };

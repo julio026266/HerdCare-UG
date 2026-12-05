@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../case_report.dart';
 import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
@@ -26,6 +27,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
   bool _queued = false;
   String _where = '';
   Json? _assigned; // the vet the emergency was sent to
+  String? _caseId; // for the chat
 
   @override
   void initState() {
@@ -99,11 +101,12 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
         // The database picked a vet for this farm's district: show who, so the farmer can call them.
         final rows = await db
             .from('cases')
-            .select('assigned:profiles!cases_assigned_vet_id_fkey(full_name, phone, district)')
+            .select('id, assigned:profiles!cases_assigned_vet_id_fkey(full_name, phone, district)')
             .eq('reporter_id', myId)
             .eq('animal_id', _animalId!)
             .order('created_at', ascending: false)
             .limit(1);
+        if (rows.isNotEmpty) _caseId = rows.first['id'] as String?;
         if (rows.isNotEmpty && rows.first['assigned'] is Map) _assigned = Json.from(rows.first['assigned'] as Map);
       }
     } catch (e) {
@@ -186,6 +189,14 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
                     icon: const Icon(Icons.call),
                     label: Text('${tr('Call')} ${nameOf(_assigned)} ${tr('now')}'),
                   ),
+                ),
+              ],
+              if (_sent && _caseId != null) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => openCaseChat(context, _caseId!),
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: Text(tr('Chat with the vet: send a photo or voice note')),
                 ),
               ],
               const SizedBox(height: 16),

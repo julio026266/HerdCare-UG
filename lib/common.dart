@@ -1,4 +1,6 @@
 // Shared helpers for HerdCare UG.
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -466,14 +468,15 @@ class StoragePhoto extends StatelessWidget {
   final double size; // width (and height when [height] is not given)
   final double? height;
   final String? species; // shows this enterprise's icon while loading or if the photo fails
-  const StoragePhoto(this.path, {super.key, this.size = 56, this.height, this.species});
+  final String bucket;
+  const StoragePhoto(this.path, {super.key, this.size = 56, this.height, this.species, this.bucket = 'farm-photos'});
 
   @override
   Widget build(BuildContext context) {
     final w = size, h = height ?? size;
     final placeholder = PhotoSpace(species, width: w, height: h, caption: false);
     return FutureBuilder<String>(
-      future: db.storage.from('farm-photos').createSignedUrl(path, 3600),
+      future: db.storage.from(bucket).createSignedUrl(path, 3600),
       builder: (context, snap) => ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: SizedBox(
@@ -651,6 +654,7 @@ Future<bool> postAlertDialog(BuildContext context) async {
 // Case query with the animal, farmer and vet attached.
 const caseColumns = 'id, signs, status, created_at, vet_id, farmer_id, is_emergency, lat, lng, location_text, '
     'district, assigned_vet_id, assigned_at, assignment, '
+    'symptoms, started, animals_affected, treatment_given, last_message_at, last_message_by, '
     'animal:animals(id, species, tag, breed, sex, birth_date, due_date, flock_size, photo_path), '
     'farmer:profiles!cases_farmer_id_fkey(full_name, phone, district), '
     'vet:profiles!cases_vet_id_fkey(full_name, phone, district), '
@@ -798,3 +802,52 @@ String caseStatusText(Json c) {
   }
   return tr('No vet in your district yet: sent to all vets');
 }
+
+// ---------------------------------------------------------------- case chat
+
+/// True when someone else wrote in the case chat after this phone last opened it.
+bool hasUnread(Json c) {
+  final at = c['last_message_at'] as String?;
+  if (at == null || c['last_message_by'] == myId) return false;
+  final seen = Offline.prefs.getString('chat-read:${c['id']}');
+  return seen == null || DateTime.parse(at).isAfter(DateTime.parse(seen));
+}
+
+void markChatRead(String caseId, String? lastAt) {
+  if (lastAt != null) Offline.prefs.setString('chat-read:$caseId', lastAt);
+}
+
+/// Uploads a photo or voice note into the case's folder; returns the storage path.
+Future<String> uploadCaseMedia(String caseId, Uint8List bytes, String ext, String contentType) async {
+  final path = '$caseId/${DateTime.now().millisecondsSinceEpoch}.$ext';
+  await db.storage.from('case-media').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: contentType));
+  return path;
+}
+
+/// Chat button with a dot when there are new messages.
+class ChatButton extends StatelessWidget {
+  final Json caseRow;
+  final VoidCallback onPressed;
+  const ChatButton(this.caseRow, {super.key, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => Badge(
+        isLabelVisible: hasUnread(caseRow),
+        backgroundColor: AppColors.emergency,
+        smallSize: 10,
+        child: OutlinedButton.icon(
+          onPressed: onPressed,
+          icon: const Icon(Icons.chat_bubble_outline, size: 18),
+          label: Text(tr('Chat')),
+        ),
+      );
+}
+
+/// The farmer's report, for the vet: since when, how many, treatment given (the ticked signs are
+/// already in the case's 'signs' text).
+List<String> caseDetailLines(Json c) => [
+      if (c['started'] != null) '${tr('Started')}: ${tr('${c['started']}')}',
+      if (c['animals_affected'] != null) '${tr('Animals sick')}: ${c['animals_affected']}',
+      if (c['treatment_given'] != null && '${c['treatment_given']}'.isNotEmpty)
+        '${tr('Already given')}: ${c['treatment_given']}',
+    ];

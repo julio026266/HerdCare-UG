@@ -60,6 +60,16 @@ and see the farms their owner added them to.
   minutes, other reports after 12 hours**; a database job checks every 5 minutes). If no vet
   is left in the area, the case is **open to all vets** and the admin sees the district
   flagged.
+- **Reporting a sick animal** is a short form: tick the signs seen (the list fits the kind of
+  animal, e.g. drop in milk for cattle, twisted neck for poultry), when it started, how many
+  animals are sick, any medicine already given, anything else, plus an optional photo and a
+  voice note (in any language). The vet sees all of it on the case.
+- **Chat on every case** between the farm (owner, the worker who reported, other workers) and the
+  vet: text, voice notes (up to 5 minutes) and photos, updated live, with a red dot for new
+  messages. The vet a case is waiting for can read and reply before accepting; a vet who passes
+  the case on loses access and the next vet sees the whole conversation. Files are in the
+  private `case-media` bucket, readable only by the people on the case. The chat needs
+  internet; phone calls do not.
 - Farmers see who their report was sent to, whether it was accepted, and a call button; the
   emergency screen shows the assigned vet with a big **Call now** button. The Farm tab lists
   **vets near your farm**.
@@ -156,6 +166,9 @@ lib/common.dart            shared helpers (formatting, dialogs, GPS, camera, cal
 lib/offline.dart           saved data + send-later queue
 lib/i18n.dart              English / Luganda / Runyankore text
 lib/districts.dart         Uganda districts and regions (same list as the database)
+lib/case_report.dart       report a sick animal (signs, onset, number sick, treatment, photo, voice)
+lib/case_chat.dart         farm-vet chat on a case (text, voice notes, photos, live)
+lib/voice.dart             record and play voice notes
 lib/admin_dashboard.dart
 lib/vet_dashboard.dart
 lib/farm/farm_home.dart    farm picker and bottom tabs
@@ -187,6 +200,7 @@ In `android/app/src/main/AndroidManifest.xml`, directly inside `<manifest>`:
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+<uses-permission android:name="android.permission.RECORD_AUDIO"/>
 <queries>
   <intent>
     <action android:name="android.intent.action.DIAL" />
@@ -210,7 +224,11 @@ In `ios/Runner/Info.plist`:
 <key>NSLocationWhenInUseUsageDescription</key>
 <string>HerdCare sends your location to the vet in an emergency.</string>
 <key>NSCameraUsageDescription</key>
-<string>Take a photo when a farm task is done.</string>
+<string>Take photos of your animals and of farm work for the vet.</string>
+<key>NSPhotoLibraryUsageDescription</key>
+<string>Choose a photo of your animal to send to the vet.</string>
+<key>NSMicrophoneUsageDescription</key>
+<string>Record voice notes for the vet about a sick animal.</string>
 ```
 
 ## Database
@@ -219,8 +237,8 @@ The schema is in `supabase/migrations/` and is already applied to the Supabase p
 
 Tables: `profiles`, `farms`, `farm_workers`, `animals`, `animal_records`, `tasks`,
 `schedule_templates`, `species_biology`, `districts`, `disease_alerts`, `cases`,
-`vet_shares` (and `farm_transactions`, no longer used by the app), plus private storage
-buckets `farm-photos` and `animal-photos`. Row level security is on for every table.
+`vet_shares`, `case_messages` (and `farm_transactions`, no longer used by the app), plus private storage
+buckets `farm-photos`, `animal-photos` and `case-media`. Row level security is on for every table.
 
 The default health schedules live in `schedule_templates`. Admins can change them in the
 Supabase Table Editor (for example the PPR or FMD repeat interval) and new animals will
@@ -228,7 +246,8 @@ use the new schedule.
 
 Tests: `supabase/tests/date_engine_test.sql` (date engine) and
 `supabase/tests/vet_allocation_test.sql` (23 checks: districts, who gets each case, who can see
-and take it, passing on, the 15-minute emergency rule). Both roll back everything they create.
+and take it, passing on, the 15-minute emergency rule) and `supabase/tests/case_chat_test.sql`
+(20 checks: who can read and write each case's chat and files). All roll back what they create.
 
 ```bash
 npx supabase login

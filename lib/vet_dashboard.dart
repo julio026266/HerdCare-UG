@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'case_chat.dart';
 import 'common.dart';
 import 'i18n.dart';
 import 'offline.dart';
@@ -186,6 +187,11 @@ class _VetDashboardState extends State<VetDashboard> {
 
   Future<void> _history(Json c) => showAnimalHistory(context, c['animal']);
 
+  Future<void> _openChat(Json c) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => CaseChatScreen(caseId: c['id'] as String)));
+    if (mounted) setState(() {}); // refresh the new-message dots
+  }
+
   Future<void> _editProfile() async {
     final p = _profile!;
     final r = await formDialog(context, title: 'My profile', fields: [
@@ -367,6 +373,9 @@ class _VetDashboardState extends State<VetDashboard> {
             const Text('EMERGENCY', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w700)),
           Text('${nameOf(farmer)} - ${animalLabel(c['animal'])}', style: const TextStyle(fontWeight: FontWeight.w600)),
           Text('${c['signs']}'),
+          // The farmer's report: signs ticked, since when, how many, treatment already given.
+          for (final l in caseDetailLines(c))
+            Text(l, style: const TextStyle(fontSize: 13)),
           if (contact.isNotEmpty) Text(contact, style: const TextStyle(color: Colors.black54)),
           if (place.isNotEmpty && place != c['district'])
             Text(place, style: const TextStyle(color: Colors.black54)),
@@ -395,6 +404,7 @@ class _VetDashboardState extends State<VetDashboard> {
               icon: const Icon(Icons.history),
               label: const Text('History'),
             ),
+            ChatButton(c, onPressed: () => _openChat(c)),
             action,
           ]),
         ]),
