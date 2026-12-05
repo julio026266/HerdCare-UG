@@ -90,10 +90,27 @@ English, Luganda and Runyankore (switch on the start screen or the translate but
 The Luganda and Runyankore text in `lib/i18n.dart` is a first draft and should be checked
 by fluent speakers. Any word without a translation shows in English.
 
+## Look and feel
+
+Defined in `lib/theme.dart`, designed for farmers outdoors on low-cost phones:
+
+- **Font:** Atkinson Hyperlegible, made for low vision, so letters and numbers can't be
+  confused in bright sun. It is fetched once by `google_fonts`, kept on the phone, and the
+  system font is used until then.
+- **Colours:** pasture green `#1E5A3C` for actions, millet gold `#E3A41B` for the selected
+  tab, red `#B3261E` only for emergencies, on a cool off-white `#F5F7F2` with dark ink `#14201A`.
+- **Animal colours:** cattle brown, poultry gold, pigs pink, goats & sheep green, rabbits
+  blue, dogs & cats teal. They are used on lists, task cards and charts, and always shown
+  beside the animal's name. Checked with a colour-blindness validator.
+- **Logo:** an Ankole cow's long horns (`HerdCareMark`, drawn in code).
+- **Charts:** thin bars with rounded tops on a baseline, values only on the highest and
+  latest month, tap a bar for its number.
+
 ## Code layout
 
 ```
 lib/main.dart              start screen, login / sign-up, role routing
+lib/theme.dart             colours, font, logo, species colours
 lib/common.dart            shared helpers (formatting, dialogs, GPS, camera, calls)
 lib/offline.dart           saved data + send-later queue
 lib/i18n.dart              English / Luganda text

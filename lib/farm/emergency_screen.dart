@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
+import '../theme.dart';
 
 /// Red-button flow: pick the animal, send an emergency case with GPS, then call a vet.
 class EmergencyScreen extends StatefulWidget {
@@ -112,7 +113,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
   Widget build(BuildContext context) {
     final district = '${widget.farm['district'] ?? ''}';
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Emergency')), backgroundColor: Colors.red.shade700, foregroundColor: Colors.white),
+      appBar: AppBar(title: Text(tr('Emergency')), backgroundColor: AppColors.emergency, foregroundColor: Colors.white),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.all(16), children: [
@@ -141,7 +142,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
                 SizedBox(
                   height: 56,
                   child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+                    style: FilledButton.styleFrom(backgroundColor: AppColors.emergency),
                     onPressed: _sending ? null : _send,
                     icon: _sending
                         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
+import '../theme.dart';
 
 const _incomeCats = {
   'milk': 'Milk sold',
@@ -252,10 +253,10 @@ class _MoneyTabState extends State<MoneyTab> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(children: [
-              _line(tr('Money in'), inc, Colors.green.shade800),
-              _line(tr('Money out'), exp, Colors.red.shade700),
+              _line(tr('Money in'), inc, AppColors.pasture),
+              _line(tr('Money out'), exp, AppColors.emergency),
               const Divider(),
-              _line(tr(profit >= 0 ? 'Profit' : 'Loss'), profit.abs(), profit >= 0 ? Colors.green.shade800 : Colors.red.shade700,
+              _line(tr(profit >= 0 ? 'Profit' : 'Loss'), profit.abs(), profit >= 0 ? AppColors.pasture : AppColors.emergency,
                   bold: true),
             ]),
           ),
@@ -284,7 +285,7 @@ class _MoneyTabState extends State<MoneyTab> {
               dense: true,
               title: Text(_catLabel(e.key)),
               trailing: Text(ugx(e.value),
-                  style: TextStyle(color: _incomeCats.containsKey(e.key) ? Colors.green.shade800 : Colors.red.shade700)),
+                  style: TextStyle(color: _incomeCats.containsKey(e.key) ? AppColors.pasture : AppColors.emergency)),
             ),
         ],
         const SizedBox(height: 8),
@@ -293,7 +294,7 @@ class _MoneyTabState extends State<MoneyTab> {
         for (final r in _rows)
           ListTile(
             leading: Icon(r['kind'] == 'income' ? Icons.arrow_downward : Icons.arrow_upward,
-                color: r['kind'] == 'income' ? Colors.green.shade800 : Colors.red.shade700),
+                color: r['kind'] == 'income' ? AppColors.pasture : AppColors.emergency),
             title: Text(_catLabel(r['category'] as String)),
             subtitle: Text([
               fmtDate(r['tx_date'] as String?),

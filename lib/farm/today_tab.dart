@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
+import '../theme.dart';
 import 'emergency_screen.dart';
 
 /// The morning screen: greeting, district alerts, herd summary and today's tasks.
@@ -260,21 +261,21 @@ class _TodayTabState extends State<TodayTab> {
 
     final summary = <Widget>[
       if (cows > 0)
-        _summaryTile(Icons.water_drop_outlined, '$cows ${tr('cows to milk')}',
+        _summaryTile('Cattle', '$cows ${tr('cows to milk')}',
             '${milkExp == null ? 'Record milk to see what to expect' : 'About ${numText(milkExp)} L expected'}'
                 ' | Today: ${numText(_todayTotal(_milk))} L',
             action: TextButton(onPressed: () => _recordProduction('milk'), child: Text(tr('Record')))),
       if (layers.isNotEmpty)
-        _summaryTile(Icons.egg_outlined, '${layers.fold<int>(0, (s, a) => s + (a['flock_size'] as int? ?? 0))} ${tr('layers')}',
+        _summaryTile('Layers', '${layers.fold<int>(0, (s, a) => s + (a['flock_size'] as int? ?? 0))} ${tr('layers')}',
             '${eggExp == null ? 'Record eggs to see what to expect' : 'About ${eggExp.round()} eggs expected'}'
                 ' | Today: ${numText(_todayTotal(_eggs))}',
             action: TextButton(onPressed: () => _recordProduction('eggs'), child: Text(tr('Record')))),
       for (final b in broilers)
-        _summaryTile(Icons.egg_alt_outlined, '${b['flock_size']} Broilers (${b['tag']})',
+        _summaryTile('Broilers', '${b['flock_size']} Broilers (${b['tag']})',
             'Day ${1 - daysFromToday(b['birth_date'] as String)}'),
       for (final t in births)
         _summaryTile(
-          Icons.event_available,
+          t['animal'] is Map ? t['animal']['species'] as String? : null,
           '${t['animal'] is Map ? animalLabel(t['animal']) : t['title']}',
           () {
             final d = daysFromToday(t['due_date'] as String);
@@ -294,48 +295,59 @@ class _TodayTabState extends State<TodayTab> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
-          Text('${greeting()}, ${firstName(widget.profile)}', style: Theme.of(context).textTheme.headlineSmall),
-          Text(fmtDate(todayIso), style: const TextStyle(color: Colors.black54)),
-          const SizedBox(height: 12),
+          Text('${greeting()}, ${firstName(widget.profile)}', style: Theme.of(context).textTheme.headlineMedium),
+          const SizedBox(height: 2),
+          Text(fmtDate(todayIso), style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 14),
           SizedBox(
-            height: 56,
+            height: 60,
             child: FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.emergency),
               onPressed: () async {
                 await Navigator.push(context,
                     MaterialPageRoute(builder: (_) => EmergencyScreen(farm: widget.farm)));
                 await _load();
               },
               icon: const Icon(Icons.emergency),
-              label: Text(tr('EMERGENCY - call a vet now'), style: const TextStyle(fontSize: 16)),
+              label: Text(tr('EMERGENCY - call a vet now'), style: const TextStyle(fontSize: 17)),
             ),
           ),
           const SizedBox(height: 12),
           for (final a in _alerts) alertCard(a),
           if (summary.isNotEmpty) ...[
             const SizedBox(height: 4),
-            Card(child: Column(children: summary)),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(children: [
+                  for (var i = 0; i < summary.length; i++) ...[
+                    if (i > 0) const Divider(height: 1, indent: 64),
+                    summary[i],
+                  ],
+                ]),
+              ),
+            ),
           ],
           const SizedBox(height: 12),
           Row(children: [
             Expanded(
-              child: Text('${tr('Today')} (${dueGroups.length})',
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+              child: Text('${tr('Today')} (${dueGroups.length})', style: Theme.of(context).textTheme.titleLarge),
             ),
             TextButton.icon(onPressed: _addTask, icon: const Icon(Icons.add), label: Text(tr('Task'))),
           ]),
           if (dueGroups.isEmpty)
             Card(
                 child: ListTile(
-                    leading: const Icon(Icons.check_circle, color: Colors.green), title: Text(tr('All done for today')))),
+                    leading: const Icon(Icons.check_circle, color: AppColors.pasture), title: Text(tr('All done for today')))),
           for (final g in dueGroups) _taskCard(g),
           if (upGroups.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text(tr('Coming up this week'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+            Text(tr('Coming up this week'), style: Theme.of(context).textTheme.titleMedium),
             for (final g in upGroups)
               ListTile(
                 dense: true,
-                leading: const Icon(Icons.event_outlined),
+                leading: SpeciesStrip(g.tasks.first['animal'] is Map ? g.tasks.first['animal']['species'] as String? : null,
+                    height: 32),
                 title: Text(g.title),
                 subtitle: Text('${_groupSubtitle(g)} | in ${daysFromToday(g.due)} days'),
               ),
@@ -345,27 +357,37 @@ class _TodayTabState extends State<TodayTab> {
     );
   }
 
-  Widget _summaryTile(IconData icon, String title, String sub, {Widget? action}) =>
-      ListTile(leading: Icon(icon, color: Colors.green.shade800), title: Text(title), subtitle: Text(sub), trailing: action);
+  Widget _summaryTile(String? species, String title, String sub, {Widget? action}) => ListTile(
+        leading: SpeciesBadge(species, size: 40),
+        title: Text(title, style: Theme.of(context).textTheme.titleSmall),
+        subtitle: Text(sub, style: Theme.of(context).textTheme.bodySmall),
+        trailing: action,
+      );
 
   Widget _taskCard(_Group g) {
     final late = daysFromToday(g.due) < 0;
     final product = g.tasks.first['product'];
+    final a = g.tasks.first['animal'];
+    final species = a is Map ? a['species'] as String? : null;
+    final text = Theme.of(context).textTheme;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+        padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
         child: Row(children: [
+          SpeciesStrip(species, height: 52),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(g.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-              Text(_groupSubtitle(g)),
-              if (product != null && !g.title.contains('$product'))
-                Text('$product', style: const TextStyle(color: Colors.black54)),
+              Text(g.title, style: text.titleMedium),
+              const SizedBox(height: 2),
+              Text(_groupSubtitle(g), style: text.bodyMedium),
+              if (product != null && !g.title.contains('$product')) Text('$product', style: text.bodySmall),
               if (late)
-                Text('${tr('Late by')} ${-daysFromToday(g.due)} ${tr('days')}',
-                    style: TextStyle(color: Colors.red.shade700, fontSize: 12)),
+                Text('${tr('Late by')} ${-daysFromToday(g.due)} ${-daysFromToday(g.due) == 1 ? tr('day') : tr('days')}',
+                    style: text.bodySmall?.copyWith(color: AppColors.emergency, fontWeight: FontWeight.w700)),
             ]),
           ),
+          const SizedBox(width: 8),
           FilledButton(onPressed: () => _finish(g, 'done'), child: Text(tr('DONE'))),
           PopupMenuButton<String>(
             onSelected: (v) => v == 'photo' ? _finish(g, 'done', photo: true) : _finish(g, 'skipped'),

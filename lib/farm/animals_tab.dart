@@ -4,6 +4,7 @@ import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
 import 'emergency_screen.dart';
+import '../theme.dart';
 
 class AnimalsTab extends StatefulWidget {
   final Json farm;
@@ -170,7 +171,11 @@ class _AnimalsTabState extends State<AnimalsTab> {
                 const SizedBox(height: 8),
                 if (counts.isNotEmpty)
                   Wrap(spacing: 6, runSpacing: 6, children: [
-                    for (final e in counts.entries) Chip(label: Text('${e.value} ${plural(e.key, e.value)}')),
+                    for (final e in counts.entries)
+                      Chip(
+                        avatar: CircleAvatar(backgroundColor: speciesColor(e.key), radius: 6),
+                        label: Text('${e.value} ${plural(e.key, e.value)}'),
+                      ),
                   ]),
                 if (_animals.isEmpty)
                   Padding(
@@ -181,7 +186,7 @@ class _AnimalsTabState extends State<AnimalsTab> {
                   ListTile(
                     leading: a['photo_path'] != null
                         ? StoragePhoto(a['photo_path'] as String, size: 44)
-                        : CircleAvatar(child: Icon(speciesIcon(a['species'] as String?))),
+                        : SpeciesBadge(a['species'] as String?),
                     title: Text(animalLabel(a)),
                     subtitle: Text([
                       if (a['breed'] != null) a['breed'],
@@ -551,7 +556,7 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+                      style: FilledButton.styleFrom(backgroundColor: AppColors.emergency),
                       onPressed: () => Navigator.push(
                         context,
                         MaterialPageRoute(builder: (_) => EmergencyScreen(farm: widget.farm, animal: _a)),

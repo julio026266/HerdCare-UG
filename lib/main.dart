@@ -10,6 +10,7 @@ import 'common.dart';
 import 'farm/farm_home.dart';
 import 'i18n.dart';
 import 'offline.dart';
+import 'theme.dart';
 import 'vet_dashboard.dart';
 
 // The publishable key is safe to ship inside the app. Never put a secret key here.
@@ -39,7 +40,7 @@ class HerdCareApp extends StatelessWidget {
         key: ValueKey(code),
         title: 'HerdCare UG',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(colorSchemeSeed: Colors.green, useMaterial3: true),
+        theme: AppTheme.light,
         home: db.auth.currentSession == null ? const StartScreen() : const HomeRouter(),
       ),
     );
@@ -87,16 +88,17 @@ class _StartScreenState extends State<StartScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.pets, size: 72, color: Colors.green),
-                const SizedBox(height: 12),
-                const Text(
+                const Center(child: HerdCareMark(width: 132)),
+                const SizedBox(height: 18),
+                Text(
                   'HerdCare UG',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w600),
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: 34, letterSpacing: -0.5),
                 ),
-                const SizedBox(height: 8),
-                Text(tr('For farmers and vets'), textAlign: TextAlign.center),
-                const SizedBox(height: 40),
+                const SizedBox(height: 6),
+                Text(tr('For farmers and vets'),
+                    textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: AppColors.inkSoft)),
+                const SizedBox(height: 44),
                 FilledButton.icon(
                   onPressed: () => _open(Role.vet),
                   icon: const Icon(Icons.medical_services),

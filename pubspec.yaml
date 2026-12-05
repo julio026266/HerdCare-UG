@@ -15,6 +15,7 @@ dependencies:
   url_launcher: 6.3.3     # call vets, open maps
   image_picker: 1.2.4     # photos when a task is done
   shared_preferences: 2.5.6  # offline cache, sync queue, language
+  google_fonts: 9.0.0        # Atkinson Hyperlegible (fetched once, then kept on the phone)
 
 dev_dependencies:
   flutter_test:

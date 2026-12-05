@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
+import '../theme.dart';
 
 const _monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -215,7 +216,6 @@ class _AlertsTabState extends State<AlertsTab> {
     final counts = _herdCounts();
     final months = _months;
     final births = [for (final m in months) _births.where((r) => _inMonth(r, m)).fold<num>(0, (a, r) => a + _qty(r))];
-    final maxB = births.fold<num>(0, (a, b) => a > b ? a : b);
     final birthSpecies = <String>{
       for (final r in _events.where((r) => r['record_type'] == 'birth'))
         if (_speciesOf(r) != null) _speciesOf(r)!,
@@ -251,26 +251,10 @@ class _AlertsTabState extends State<AlertsTab> {
             onChanged: (v) => setState(() => _species = v),
           ),
       ]),
-      SizedBox(
-        height: 150,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          for (var i = 0; i < months.length; i++)
-            Expanded(
-              child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                if (births[i] > 0) Text(numText(births[i]), style: const TextStyle(fontSize: 11)),
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  height: maxB == 0 ? 2.0 : 2.0 + births[i] / maxB * 100,
-                  decoration: BoxDecoration(
-                    color: Colors.green.shade700,
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(_monthShort[months[i].month - 1].substring(0, 1), style: const TextStyle(fontSize: 11)),
-              ]),
-            ),
-        ]),
+      _BirthsChart(
+        months: months,
+        values: births,
+        color: _species == null ? AppColors.pasture : speciesColor(_species),
       ),
       Text(
         'Total ${numText(births.fold<num>(0, (a, b) => a + b))} born. Record births on each animal\'s page '
@@ -375,5 +359,67 @@ class _AlertsTabState extends State<AlertsTab> {
         for (final a in others) alertCard(a),
       ],
     ];
+  }
+}
+
+/// Births per month. Data-viz rules: thin bars with rounded tops on a baseline, 2px gaps,
+/// values written only on the highest and the latest month, tap a bar for its value.
+class _BirthsChart extends StatelessWidget {
+  final List<DateTime> months;
+  final List<num> values;
+  final Color color;
+  const _BirthsChart({required this.months, required this.values, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final maxV = values.fold<num>(0, (a, b) => a > b ? a : b);
+    final maxI = values.indexOf(maxV);
+    final last = values.length - 1;
+    return SizedBox(
+      height: 168,
+      child: Column(children: [
+        Expanded(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            for (var i = 0; i < values.length; i++)
+              Expanded(
+                child: Tooltip(
+                  triggerMode: TooltipTriggerMode.tap,
+                  message: '${_monthShort[months[i].month - 1]} ${months[i].year}: ${numText(values[i])} born',
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 1), // 2px gap between bars
+                    child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                      if (values[i] > 0 && (i == maxI || i == last))
+                        Text(numText(values[i]), style: text.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Container(
+                        height: maxV == 0 ? 0 : values[i] / maxV * 110,
+                        constraints: const BoxConstraints(maxWidth: 18),
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+        Container(height: 1, color: AppColors.line), // baseline
+        const SizedBox(height: 4),
+        Row(children: [
+          for (var i = 0; i < months.length; i++)
+            Expanded(
+              child: Text(
+                _monthShort[months[i].month - 1].substring(0, 1),
+                textAlign: TextAlign.center,
+                style: text.bodySmall?.copyWith(
+                    fontSize: 12, fontWeight: i == last ? FontWeight.w700 : FontWeight.w400),
+              ),
+            ),
+        ]),
+      ]),
+    );
   }
 }

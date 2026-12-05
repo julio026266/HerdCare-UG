@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'common.dart';
 import 'offline.dart';
+import 'theme.dart';
 
 class VetDashboard extends StatefulWidget {
   const VetDashboard({super.key});
@@ -423,7 +424,7 @@ class VetFarmScreen extends StatelessWidget {
               ListTile(
                 leading: a['photo_path'] != null
                     ? StoragePhoto(a['photo_path'] as String, size: 44)
-                    : CircleAvatar(child: Icon(speciesIcon(a['species'] as String?))),
+                    : SpeciesBadge(a['species'] as String?),
                 title: Text(animalLabel(a)),
                 subtitle: Text([
                   if (a['breed'] != null) a['breed'],
