@@ -39,6 +39,12 @@ class GCalendar extends GuideBlock {
   const GCalendar(this.species);
 }
 
+/// A link to the goat/sheep breeding planner (pick a mating date, see every date that follows).
+class GPlanner extends GuideBlock {
+  final String species;
+  const GPlanner(this.species);
+}
+
 class GuideSection {
   final String id;
   final String title;

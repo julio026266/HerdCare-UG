@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../case_report.dart';
 import '../common.dart';
+import '../guides/goat_sheep_guide.dart';
 import '../guides/poultry_guide.dart';
 import '../i18n.dart';
 import '../offline.dart';
@@ -101,7 +102,11 @@ class _AnimalsTabState extends State<AnimalsTab> {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(born == null
-                      ? (isFlock(species) ? tr('Hatch date (Day 1) - needed for the vaccine calendar') : 'Date of birth (optional)')
+                      ? (isFlock(species)
+                          ? tr('Hatch date (Day 1) - needed for the vaccine calendar')
+                          : species == 'Goat' || species == 'Sheep'
+                              ? tr('Date of birth - for the kid/lamb calendar (optional for adults)')
+                              : 'Date of birth (optional)')
                       : '${isFlock(species) ? tr('Hatched') : 'Born'} ${fmtDate(isoDate(born!))}'),
                   trailing: const Icon(Icons.calendar_month),
                   onTap: () async {
@@ -547,6 +552,8 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
                 ].join('\n')),
                 // Poultry: this week's heat, water, feed and target weight (MAAIF), with the calendar.
                 if (isFlock(_species)) ...[const SizedBox(height: 8), PoultryThisWeekCard(_a)],
+                // Goats and sheep: life stage or pregnancy, what to do now, calendar and breeding planner.
+                if (_species == 'Goat' || _species == 'Sheep') ...[const SizedBox(height: 8), GoatSheepStageCard(_a)],
                 const SizedBox(height: 12),
                 Row(children: [
                   Expanded(

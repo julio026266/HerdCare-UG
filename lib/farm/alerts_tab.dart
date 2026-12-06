@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../case_report.dart';
 import '../common.dart';
+import '../guides/goat_sheep_guide.dart';
 import '../guides/poultry_guide.dart';
 import '../i18n.dart';
 import '../offline.dart';
@@ -276,6 +277,17 @@ class _AlertsTabState extends State<AlertsTab> {
           subtitle: Text(tr('Vaccination calendars, brooding, feeding, diseases (MAAIF)')),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => PoultryGuideScreen.open(context),
+        ),
+      ),
+      // Goat and sheep guide: rearing, breeding planner, diseases and calendars.
+      Card(
+        color: AppColors.pastureSoft,
+        child: ListTile(
+          leading: const SpeciesIcon('Goat', size: 44),
+          title: Text(tr('Goat and sheep guide'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(tr('Breeding planner, kid care, diseases, vaccination calendar')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => GoatSheepGuideScreen.open(context),
         ),
       ),
       Card(

@@ -31,6 +31,30 @@ and see the farms their owner added them to.
     biosecurity, and safe vaccine handling (cold chain, water vaccination, Table 50).
   - The calendars are in the `schedule_templates` table (columns `note`, `reference`), so admins
     can adjust them in Supabase; `tools/poultry_calendar.py` generated them.
+- **Goats and sheep (Ugandan goat manuals)**: calendars, breeding predictions and a guide from
+  Kabirizi's *Goat Production Manual* (2023), NAADS *Goats* (2015) and the Katali Benda goat
+  manual, with kid vaccine ages checked against the ICAR-IVRI schedule (2025) and the Fieldvet
+  Africa chart. Sheep follow the same plan (no CCPP, "lamb" and "ewe" wording).
+  - **From birth** (needs the date of birth): newborn navel and colostrum care, vitamin E +
+    selenium where white muscle disease occurs, disbudding (goats), creep feed from week 2,
+    castration by 3 weeks (males only), coccidiostat course, clostridial vaccine at 6 and 10 weeks,
+    deworming at 8 weeks, separating the sexes at 3 months, PPR at 4 months, first-mating check
+    at 10 months (females) and first service at 1 year (males).
+  - **Every adult**: deworm every 3 months, clostridial twice a year, PPR, pasteurellosis and FMD
+    yearly, CCPP every 3 years (goats), tick spraying every 2 weeks, hoof checks. Each starts 2
+    weeks after the animal is added, or when it is old enough (`min_age_days`). An adult added
+    without a birth date gets no kid plan.
+  - **Each pregnancy** (from a recorded mating): pregnancy check at 21 days (17 for sheep),
+    steaming up 6 weeks before, clostridial booster 3 weeks before, "get ready" from day 145,
+    due date, weaning at 90 days with deworming, flushing 2 weeks before the next mating and the
+    next heat watch. Every task carries how to do it.
+  - The goat or sheep page has a **stage card** (newborn, young, growing, young stock, adult, or
+    pregnant with a progress bar and what to do now), with links to its **health calendar**
+    (real dates, done or late), the **breeding planner** (pick a mating date, or the date you want
+    kids born, and see every date that follows) and the **Goat and sheep guide** (breeds in
+    Uganda, housing, feeding, breeding, kidding, kid rearing, health checks, a 21-disease table,
+    the calendar, biosecurity, records, sheep). The guide is also on the Records tab and in the
+    vet dashboard's guides menu.
 - **Workers** see the farm's animals, tasks and production records, tick tasks DONE, can add a
   photo, and record milk, eggs, feed and weights.
 - **Emergency** red button sends the case with GPS location to approved vets and lists
@@ -115,6 +139,9 @@ The database works out dates from what is recorded for each female animal
 | Rabbit | 31 | - | - | 35 | 14 |
 | Dog / Cat | 63 / 65 | - | - | 56 | - |
 
+Goats and sheep also get steaming up (6 weeks before birth), a clostridial booster (3 weeks
+before), a get-ready reminder (5 days before) and flushing (2 weeks before the next mating).
+
 Poultry milestones come from the hatch date: broilers switch to finisher on day 22 and
 are weighed for market from day 35; layers switch to layers mash at week 18 and start
 laying around week 20.
@@ -185,7 +212,8 @@ lib/districts.dart         Uganda districts and regions (same list as the databa
 lib/case_report.dart       report a sick animal (signs, onset, number sick, treatment, photo, voice)
 lib/case_chat.dart         farm-vet chat on a case (text, voice notes, photos, live)
 lib/voice.dart             record and play voice notes
-lib/guides/                poultry guide, vaccination calendar, This week card, MAAIF tables
+lib/guides/                poultry guide, vaccination calendar, This week card, MAAIF tables;
+                           goat and sheep guide, health calendar, breeding planner, stage card
 lib/admin_dashboard.dart
 lib/vet_dashboard.dart
 lib/farm/farm_home.dart    farm picker and bottom tabs
@@ -264,7 +292,10 @@ use the new schedule.
 Tests: `supabase/tests/date_engine_test.sql` (date engine) and
 `supabase/tests/vet_allocation_test.sql` (23 checks: districts, who gets each case, who can see
 and take it, passing on, the 15-minute emergency rule) and `supabase/tests/case_chat_test.sql`
-(20 checks: who can read and write each case's chat and files). All roll back what they create.
+(20 checks: who can read and write each case's chat and files) and
+`supabase/tests/goat_sheep_calendar_test.sql` (26 checks: kid and lamb calendars, sex-only lines,
+adult start ages, pregnancy predictions for goats and sheep, other species unchanged). All roll
+back what they create.
 
 ```bash
 npx supabase login

@@ -5,6 +5,7 @@ import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
 import '../theme.dart';
+import 'goat_sheep_guide.dart';
 import 'poultry_data.dart';
 import 'poultry_guide_content.dart';
 
@@ -74,7 +75,8 @@ class PoultryGuideScreen extends StatelessWidget {
 
 class GuideSectionScreen extends StatelessWidget {
   final GuideSection section;
-  const GuideSectionScreen(this.section, {super.key});
+  final String source;
+  const GuideSectionScreen(this.section, {super.key, this.source = maaifSource});
 
   @override
   Widget build(BuildContext context) {
@@ -115,13 +117,20 @@ class GuideSectionScreen extends StatelessWidget {
                   ]),
                 ),
               GCalendar(:final species) => OutlinedButton.icon(
-                  onPressed: () => VaccinationCalendarScreen.open(context, species: species),
+                  onPressed: () => species == 'Goat' || species == 'Sheep'
+                      ? GoatSheepCalendarScreen.open(context, species: species)
+                      : VaccinationCalendarScreen.open(context, species: species),
                   icon: const Icon(Icons.calendar_month),
                   label: Text('${tr('Vaccination calendar')}: ${tr(species)}'),
                 ),
+              GPlanner(:final species) => FilledButton.icon(
+                  onPressed: () => BreedingPlannerScreen.open(context, species: species),
+                  icon: const Icon(Icons.event_available),
+                  label: Text('${tr('Breeding planner')}: ${tr(species)}'),
+                ),
             },
           ),
-        Text('${tr('Source')}: $maaifSource', style: tt.bodySmall),
+        Text('${tr('Source')}: $source', style: tt.bodySmall),
       ]),
     );
   }
