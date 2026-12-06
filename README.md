@@ -55,6 +55,20 @@ and see the farms their owner added them to.
     Uganda, housing, feeding, breeding, kidding, kid rearing, health checks, a 21-disease table,
     the calendar, biosecurity, records, sheep). The guide is also on the Records tab and in the
     vet dashboard's guides menu.
+- **Vaccination reminders on the phone**: every pending vaccination, deworming and iron
+  injection becomes a phone notification: the evening before (18:30, "Tomorrow: ..."), the
+  morning it is due (07:00 by default, "Today: ..."), and the next morning for anything late.
+  They are scheduled on the phone (`lib/reminders.dart`), so they ring with no internet and the
+  app closed, and they are rebuilt every time the farm's tasks load. Owners and workers both get
+  them. If the app is not opened for a week, a reminder asks the farmer to open it so the
+  schedule stays current. Settings (on/off, morning time, evening-before, all tasks) are on the
+  Farm tab, with a test button. Signing out removes the phone's reminders.
+- **Reminders follow the farm's records**: recording a vaccination, deworming, iron injection or
+  spraying on an animal ticks off the matching reminder (same kind, due within 60 days before to
+  30 days after the date given; for vaccines the name must match, e.g. "PPR" or "Gumboro"), and
+  the next one in the series is counted from the date it was actually given. The animal page
+  then shows "Done: ..." and "Next: ...". Ticking a reminder DONE still logs the record, now
+  linked to the reminder (`animal_records.task_id`).
 - **Workers** see the farm's animals, tasks and production records, tick tasks DONE, can add a
   photo, and record milk, eggs, feed and weights.
 - **Emergency** red button sends the case with GPS location to approved vets and lists
@@ -179,11 +193,18 @@ by fluent speakers. Any word without a translation shows in English.
 
 Defined in `lib/theme.dart`, designed for farmers outdoors on low-cost phones:
 
-- **Font:** Atkinson Hyperlegible, made for low vision, so letters and numbers can't be
-  confused in bright sun. It is fetched once by `google_fonts`, kept on the phone, and the
-  system font is used until then.
-- **Colours:** pasture green `#1E5A3C` for actions, millet gold `#E3A41B` for the selected
-  tab, red `#B3261E` only for emergencies, on a cool off-white `#F5F7F2` with dark ink `#14201A`.
+- **Fonts:** Atkinson Hyperlegible for all text (made for low vision, so letters and numbers
+  can't be confused in bright sun) and Lexend for headings and screen titles. Both are fetched
+  once by `google_fonts`, kept on the phone, and the system font is used until then.
+- **Colours (farmers):** logo green `#007033` for actions and the Today banner, on a pale mint
+  background `#EEF6EF` with content on white cards; selected items `#D2E8D8`; gold `#F2B41C`
+  (pale `#FCEFC7`) for "due today"; red `#C62828` only for emergencies; dark green ink `#12261B`.
+- **Colours (vets):** violet-blue `#4338CA` for everything about the vet: the vet dashboard
+  (violet bar on pale lavender `#F2F2FB`, `AppTheme.vet`), the "Chat" buttons (lavender
+  `#ECEBFC`) and the Veterinarian button on the start screen. Farm records stay green.
+- **Logo in the background:** very faint behind the start screen (`LogoWatermark`), softly in the
+  corner of the green Today banner (`BrandHeader`), and faded above empty lists (`EmptyState`).
+  Never behind tasks, doses or records, so they stay easy to read.
 - **Animal colours:** cattle brown, poultry gold, pigs pink, goats & sheep green, rabbits
   blue, dogs & cats teal. They are used on lists, task cards and charts, and always shown
   beside the animal's name. Checked with a colour-blindness validator.
@@ -207,6 +228,7 @@ lib/theme.dart             colours, font, species colours
 lib/brand.dart             logo and the enterprise icons
 lib/common.dart            shared helpers (formatting, dialogs, GPS, camera, calls)
 lib/offline.dart           saved data + send-later queue
+lib/reminders.dart         vaccination reminders as phone notifications
 lib/i18n.dart              English / Luganda / Runyankore text
 lib/districts.dart         Uganda districts and regions (same list as the database)
 lib/case_report.dart       report a sick animal (signs, onset, number sick, treatment, photo, voice)
@@ -221,7 +243,7 @@ lib/farm/today_tab.dart    the morning screen
 lib/farm/animals_tab.dart  animals list and one animal's records
 lib/farm/production_tab.dart  production records per enterprise (no money)
 lib/farm/alerts_tab.dart
-lib/farm/farm_tab.dart     farm details, location, workers, work done
+lib/farm/farm_tab.dart     farm details, location, reminder settings, workers, work done
 lib/farm/emergency_screen.dart
 ```
 
@@ -246,6 +268,8 @@ In `android/app/src/main/AndroidManifest.xml`, directly inside `<manifest>`:
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
 <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 <queries>
   <intent>
     <action android:name="android.intent.action.DIAL" />
@@ -258,8 +282,38 @@ In `android/app/src/main/AndroidManifest.xml`, directly inside `<manifest>`:
 </queries>
 ```
 
-In `android/app/build.gradle` (or `build.gradle.kts`) set `compileSdk = 35` and
-`minSdk = 24`.
+Inside `<application>` (vaccination reminders, and rescheduling them after the phone restarts):
+
+```xml
+<receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+<receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+  <intent-filter>
+    <action android:name="android.intent.action.BOOT_COMPLETED"/>
+    <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+    <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+    <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+  </intent-filter>
+</receiver>
+```
+
+In `android/app/build.gradle.kts` set `compileSdk = 35` and `minSdk = 24`, and turn on
+desugaring (needed by the reminders package):
+
+```kotlin
+android {
+    compileOptions {
+        isCoreLibraryDesugaringEnabled = true
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}
+```
+
+Reminders use inexact alarms (they may ring a few minutes late), so no exact-alarm permission is
+needed.
 
 ### iOS setup
 
@@ -274,6 +328,13 @@ In `ios/Runner/Info.plist`:
 <string>Choose a photo of your animal to send to the vet.</string>
 <key>NSMicrophoneUsageDescription</key>
 <string>Record voice notes for the vet about a sick animal.</string>
+```
+
+In `ios/Runner/AppDelegate.swift`, inside `application(_:didFinishLaunchingWithOptions:)` before
+`GeneratedPluginRegistrant.register(with: self)`, so reminders also show while the app is open:
+
+```swift
+UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
 ```
 
 ## Database
@@ -293,6 +354,7 @@ Tests: `supabase/tests/date_engine_test.sql` (date engine) and
 `supabase/tests/vet_allocation_test.sql` (23 checks: districts, who gets each case, who can see
 and take it, passing on, the 15-minute emergency rule) and `supabase/tests/case_chat_test.sql`
 (20 checks: who can read and write each case's chat and files) and
+`supabase/tests/record_closes_task_test.sql` (records tick off the matching reminder) and
 `supabase/tests/goat_sheep_calendar_test.sql` (26 checks: kid and lamb calendars, sex-only lines,
 adult start ages, pregnancy predictions for goats and sheep, other species unchanged). All roll
 back what they create.

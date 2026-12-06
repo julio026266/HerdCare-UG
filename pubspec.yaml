@@ -20,6 +20,8 @@ dependencies:
   record: 6.2.1              # voice notes in the vet chat (7.x needs Dart 3.12)
   audioplayers: 6.8.1        # play voice notes
   path_provider: 2.1.5       # temporary file while recording (2.1.6 needs Dart 3.10)
+  flutter_local_notifications: 20.1.0  # vaccination reminders on the phone (21+ needs Dart 3.10)
+  timezone: 0.10.1           # schedule reminders at local time (0.11 needs Dart 3.10)
 
 dev_dependencies:
   flutter_test:

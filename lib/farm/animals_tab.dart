@@ -6,6 +6,7 @@ import '../guides/goat_sheep_guide.dart';
 import '../guides/poultry_guide.dart';
 import '../i18n.dart';
 import '../offline.dart';
+import '../reminders.dart';
 import 'emergency_screen.dart';
 import '../theme.dart';
 
@@ -194,11 +195,7 @@ class _AnimalsTabState extends State<AnimalsTab> {
                         label: Text('${e.value} ${plural(e.key, e.value)}'),
                       ),
                   ]),
-                if (_animals.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 80),
-                    child: Center(child: Text(tr('No animals yet. Tap + to add.'))),
-                  ),
+                if (_animals.isEmpty) EmptyState(tr('No animals yet. Tap + to add.'), top: 60),
                 for (final a in shown)
                   ListTile(
                     leading: a['photo_path'] != null
@@ -378,12 +375,21 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
 
   // ---------------------------------------------------------------- recalculation on screen
 
-  Map<String, Json> _engineDates() => {
-        for (final t in _tasks.where((t) => t['source'] == 'engine')) '${t['engine_key']}': t,
-      };
+  /// Predicted dates (by engine key) and the next vaccine/deworming of each kind (by title).
+  Map<String, Json> _engineDates() {
+    final m = <String, Json>{
+      for (final t in _tasks.where((t) => t['source'] == 'engine')) '${t['engine_key']}': t,
+    };
+    for (final t in _tasks.where((t) => t['source'] != 'engine' &&
+        ['vaccination', 'deworming', 'iron_injection', 'washing'].contains(t['task_type']))) {
+      m.putIfAbsent('h:${t['title']}', () => t); // tasks are sorted by date: keeps the next one
+    }
+    return m;
+  }
 
   /// Reloads and shows which predicted dates moved, appeared or were cleared.
   Future<void> _afterChange(Map<String, Json> before) async {
+    Reminders.syncFarm('${widget.farm['id']}');
     if (!Offline.online.value) {
       if (mounted) showMsg(context, 'Dates will update when the change is sent');
       return;
@@ -395,14 +401,21 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
     for (final e in after.entries) {
       final old = before[e.key];
       final due = fmtDate(e.value['due_date'] as String?);
+      final health = e.key.startsWith('h:');
       if (old == null) {
-        lines.add('New: ${e.value['title']} - $due');
+        lines.add('${health ? tr('Next') : 'New'}: ${e.value['title']} - $due');
+      } else if (old['id'] != e.value['id'] && health) {
+        // The record ticked off this reminder; the next one is counted from the date given.
+        lines.add('${tr('Done')}: ${old['title']} (${fmtDate(old['due_date'] as String?)})');
+        lines.add('${tr('Next')}: ${e.value['title']} - $due');
       } else if (old['due_date'] != e.value['due_date']) {
         lines.add('Moved: ${e.value['title']} - ${fmtDate(old['due_date'] as String?)} -> $due');
       }
     }
     for (final e in before.entries) {
-      if (!after.containsKey(e.key)) lines.add('Cleared: ${e.value['title']}');
+      if (!after.containsKey(e.key)) {
+        lines.add(e.key.startsWith('h:') ? '${tr('Done')}: ${e.value['title']}' : 'Cleared: ${e.value['title']}');
+      }
     }
     if (lines.isEmpty) return;
     await showDialog<void>(
@@ -615,7 +628,7 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
                   ),
                 const SizedBox(height: 16),
                 Text('${tr('History')} (${_records.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
-                if (_records.isEmpty) const ListTile(title: Text('No records yet')),
+                if (_records.isEmpty) EmptyState(tr('No records yet')),
                 for (final r in _records)
                   ListTile(
                     dense: true,

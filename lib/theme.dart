@@ -1,9 +1,14 @@
 // HerdCare UG look and feel.
 //
 // Built for farmers outdoors in bright sun on low-cost Android phones:
-// - Atkinson Hyperlegible (made for low vision) so l / I / 1 and 0 / O never get confused.
-// - High-contrast ink on a cool off-white; pasture green for actions; millet gold for
-//   "where you are"; red only for emergencies.
+// - Atkinson Hyperlegible (made for low vision) for all text, so l / I / 1 and 0 / O never get
+//   confused; Lexend for headings and screen titles.
+// - Logo green (#007033) for farm actions on a pale mint background, with content on white
+//   cards; gold for "due today"; red only for emergencies.
+// - Violet-blue for everything about the vet: the vet dashboard, chat with the vet, the
+//   Veterinarian button. Farmers and vets can tell at a glance which side of the app they are in.
+// - The logo appears faintly behind the start screen, in the green header of the Today screen
+//   and in empty lists, never behind tasks or records.
 // - One colour per kind of animal, used everywhere (lists, tasks, charts). The animal's
 //   name is always written beside its colour, so colour is never the only clue.
 //   The six colours were checked with a colour-blindness validator (all checks pass;
@@ -15,16 +20,25 @@ import 'package:google_fonts/google_fonts.dart';
 export 'brand.dart';
 
 class AppColors {
-  static const pasture = Color(0xFF1E5A3C); // primary actions, headers
-  static const pastureSoft = Color(0xFFDCEBDF); // selected / tinted surfaces
-  static const millet = Color(0xFFE3A41B); // highlight (selected tab, today)
-  static const milletSoft = Color(0xFFF7E3B2);
-  static const emergency = Color(0xFFB3261E); // emergencies and danger only
-  static const surface = Color(0xFFF5F7F2); // app background (cool, not cream)
+  static const pasture = Color(0xFF007033); // logo green: farm actions, headers
+  static const pastureDark = Color(0xFF0A4A26); // text on pale green
+  static const pastureSoft = Color(0xFFD2E8D8); // selected / tinted surfaces
+  static const millet = Color(0xFFF2B41C); // gold: due today, highlights
+  static const milletSoft = Color(0xFFFCEFC7);
+  static const milletInk = Color(0xFF6B4A00); // text on pale gold
+  static const emergency = Color(0xFFC62828); // emergencies and danger only
+  static const surface = Color(0xFFEEF6EF); // app background: pale mint
   static const card = Color(0xFFFFFFFF);
-  static const ink = Color(0xFF14201A);
-  static const inkSoft = Color(0xFF4D5A52);
-  static const line = Color(0xFFD5DCD3);
+  static const ink = Color(0xFF12261B);
+  static const inkSoft = Color(0xFF46574C);
+  static const line = Color(0xFFD3DED6);
+
+  // The vet side of the app.
+  static const vet = Color(0xFF4338CA); // violet-blue
+  static const vetSoft = Color(0xFFECEBFC); // lavender chips and buttons
+  static const vetInk = Color(0xFF2E2A8C); // text on lavender
+  static const vetSurface = Color(0xFFF2F2FB); // vet dashboard background
+  static const vetLine = Color(0xFFD9D7F2);
 }
 
 /// Animal group colours (validated order: brown, gold, pink, green, blue, teal).
@@ -49,29 +63,53 @@ Color speciesColor(String? species) => switch (species) {
     };
 
 class AppTheme {
-  static ThemeData get light {
+  /// Farmers and workers: logo green on mint.
+  static ThemeData get light => _build(
+        primary: AppColors.pasture,
+        primarySoft: AppColors.pastureSoft,
+        primaryInk: AppColors.pastureDark,
+        background: AppColors.surface,
+        line: AppColors.line,
+      );
+
+  /// The vet dashboard: violet-blue on pale lavender (green stays for farm records).
+  static ThemeData get vet => _build(
+        primary: AppColors.vet,
+        primarySoft: AppColors.vetSoft,
+        primaryInk: AppColors.vetInk,
+        background: AppColors.vetSurface,
+        line: AppColors.vetLine,
+      );
+
+  static ThemeData _build({
+    required Color primary,
+    required Color primarySoft,
+    required Color primaryInk,
+    required Color background,
+    required Color line,
+  }) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.pasture,
+      seedColor: primary,
       brightness: Brightness.light,
     ).copyWith(
-      primary: AppColors.pasture,
+      primary: primary,
       onPrimary: Colors.white,
-      primaryContainer: AppColors.pastureSoft,
-      onPrimaryContainer: AppColors.ink,
+      primaryContainer: primarySoft,
+      onPrimaryContainer: primaryInk,
       secondary: AppColors.millet,
       onSecondary: AppColors.ink,
       secondaryContainer: AppColors.milletSoft,
       onSecondaryContainer: AppColors.ink,
       error: AppColors.emergency,
-      surface: AppColors.surface,
+      surface: background,
       onSurface: AppColors.ink,
       onSurfaceVariant: AppColors.inkSoft,
       outline: const Color(0xFF8A968D),
-      outlineVariant: AppColors.line,
+      outlineVariant: line,
       surfaceContainerLowest: AppColors.card,
       surfaceContainerLow: AppColors.card,
-      surfaceContainer: const Color(0xFFEEF2EC),
-      surfaceContainerHigh: const Color(0xFFE7ECE5),
+      surfaceContainer: Color.alphaBlend(primary.withValues(alpha: 0.06), background),
+      surfaceContainerHigh: Color.alphaBlend(primary.withValues(alpha: 0.10), background),
     );
 
     // Type scale (body 16, readable outdoors). Falls back to the system font if the
@@ -83,10 +121,20 @@ class AppTheme {
     } catch (_) {
       text = base;
     }
+    // Headings and screen titles in Lexend (friendly, very readable); everything else Atkinson.
+    TextStyle? heading(TextStyle? t) {
+      if (t == null) return null;
+      try {
+        return GoogleFonts.lexend(textStyle: t);
+      } catch (_) {
+        return t;
+      }
+    }
+
     text = text.copyWith(
-      headlineMedium: text.headlineMedium?.copyWith(fontSize: 28, fontWeight: FontWeight.w700, height: 1.15),
-      headlineSmall: text.headlineSmall?.copyWith(fontSize: 24, fontWeight: FontWeight.w700, height: 1.2),
-      titleLarge: text.titleLarge?.copyWith(fontSize: 21, fontWeight: FontWeight.w700),
+      headlineMedium: heading(text.headlineMedium?.copyWith(fontSize: 27, fontWeight: FontWeight.w600, height: 1.15)),
+      headlineSmall: heading(text.headlineSmall?.copyWith(fontSize: 23, fontWeight: FontWeight.w600, height: 1.2)),
+      titleLarge: heading(text.titleLarge?.copyWith(fontSize: 20, fontWeight: FontWeight.w600)),
       titleMedium: text.titleMedium?.copyWith(fontSize: 17, fontWeight: FontWeight.w700),
       titleSmall: text.titleSmall?.copyWith(fontSize: 15, fontWeight: FontWeight.w700),
       bodyLarge: text.bodyLarge?.copyWith(fontSize: 17, height: 1.4),
@@ -101,12 +149,12 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: AppColors.surface,
+      scaffoldBackgroundColor: background,
       textTheme: text,
       visualDensity: VisualDensity.standard,
       materialTapTargetSize: MaterialTapTargetSize.padded,
       appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.surface,
+        backgroundColor: background,
         foregroundColor: AppColors.ink,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -114,11 +162,11 @@ class AppTheme {
         titleTextStyle: text.titleLarge,
       ),
       // Flat cards with a fine outline: hierarchy comes from spacing and type, not shadows.
-      cardTheme: const CardThemeData(
+      cardTheme: CardThemeData(
         color: AppColors.card,
         elevation: 0,
-        margin: EdgeInsets.symmetric(vertical: 5),
-        shape: RoundedRectangleBorder(borderRadius: r16, side: BorderSide(color: AppColors.line)),
+        margin: const EdgeInsets.symmetric(vertical: 5),
+        shape: RoundedRectangleBorder(borderRadius: r16, side: BorderSide(color: line)),
         clipBehavior: Clip.antiAlias,
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -133,35 +181,36 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(64, 52),
           padding: const EdgeInsets.symmetric(horizontal: 18),
-          foregroundColor: AppColors.pasture,
-          side: const BorderSide(color: AppColors.pasture, width: 1.5),
+          foregroundColor: primary,
+          side: BorderSide(color: primary, width: 1.5),
           shape: const RoundedRectangleBorder(borderRadius: r12),
           textStyle: text.labelLarge,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.pasture,
+          foregroundColor: primary,
           minimumSize: const Size(48, 44),
           textStyle: text.labelLarge,
         ),
       ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        backgroundColor: AppColors.pasture,
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: primary,
         foregroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: r16),
       ),
-      inputDecorationTheme: const InputDecorationTheme(
+      inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.card,
-        border: OutlineInputBorder(borderRadius: r12, borderSide: BorderSide(color: AppColors.line)),
-        enabledBorder: OutlineInputBorder(borderRadius: r12, borderSide: BorderSide(color: AppColors.line)),
-        focusedBorder: OutlineInputBorder(borderRadius: r12, borderSide: BorderSide(color: AppColors.pasture, width: 2)),
-        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+        border: OutlineInputBorder(borderRadius: r12, borderSide: BorderSide(color: line)),
+        enabledBorder: OutlineInputBorder(borderRadius: r12, borderSide: BorderSide(color: line)),
+        focusedBorder: OutlineInputBorder(borderRadius: r12, borderSide: BorderSide(color: primary, width: 2)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.card,
-        side: const BorderSide(color: AppColors.line),
+        selectedColor: primarySoft,
+        side: BorderSide(color: line),
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
         labelStyle: text.bodyMedium?.copyWith(fontSize: 14),
       ),
@@ -172,7 +221,7 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.card,
-        indicatorColor: AppColors.milletSoft,
+        indicatorColor: primarySoft,
         surfaceTintColor: Colors.transparent,
         height: 72,
         labelTextStyle: WidgetStatePropertyAll(text.labelMedium?.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
@@ -180,14 +229,14 @@ class AppTheme {
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
-          selectedBackgroundColor: AppColors.pastureSoft,
-          selectedForegroundColor: AppColors.ink,
-          side: const BorderSide(color: AppColors.line),
+          selectedBackgroundColor: primarySoft,
+          selectedForegroundColor: primaryInk,
+          side: BorderSide(color: line),
           textStyle: text.labelLarge?.copyWith(fontSize: 14),
         ),
       ),
       snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-      dividerTheme: const DividerThemeData(color: AppColors.line, space: 24),
+      dividerTheme: DividerThemeData(color: line, space: 24),
       dialogTheme: const DialogThemeData(
         backgroundColor: AppColors.card,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
@@ -207,5 +256,91 @@ class SpeciesStrip extends StatelessWidget {
         width: 5,
         height: height,
         decoration: BoxDecoration(color: speciesColor(species), borderRadius: BorderRadius.circular(3)),
+      );
+}
+
+// ---------------------------------------------------------------- logo in the background
+
+/// The faint round logo used behind the start screen, in green headers and in empty lists.
+const _emblem = 'assets/brand/herdcare_emblem.png';
+
+/// Puts the round logo, very faint and large, behind [child] (for the start screen).
+class LogoWatermark extends StatelessWidget {
+  final Widget child;
+  final double opacity;
+  const LogoWatermark({super.key, required this.child, this.opacity = 0.07});
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        Positioned(
+          left: -80,
+          right: -80,
+          bottom: -60,
+          child: IgnorePointer(
+            child: Opacity(
+              opacity: opacity,
+              child: Image.asset(_emblem, fit: BoxFit.contain, excludeFromSemantics: true),
+            ),
+          ),
+        ),
+        child,
+      ]);
+}
+
+/// A green banner with the logo's lines showing faintly in the corner (Today screen greeting).
+class BrandHeader extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final Color color;
+  const BrandHeader({super.key, required this.title, this.subtitle, this.color = AppColors.pasture});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(18)),
+      child: Stack(children: [
+        // The emblem's green matches the banner, so only its white lines show, softly.
+        Positioned(
+          right: -36,
+          top: -30,
+          width: 170,
+          height: 170,
+          child: IgnorePointer(
+            child: Opacity(opacity: 0.22, child: Image.asset(_emblem, excludeFromSemantics: true)),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 96, 18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: text.headlineMedium?.copyWith(color: Colors.white)),
+            if (subtitle != null) ...[
+              const SizedBox(height: 2),
+              Text(subtitle!, style: text.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.9))),
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// An empty list: the faded logo with a short line of text (and an optional button).
+class EmptyState extends StatelessWidget {
+  final String text;
+  final Widget? action;
+  final double top;
+  const EmptyState(this.text, {super.key, this.action, this.top = 16});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(top: top, bottom: 16),
+        child: Column(children: [
+          Opacity(opacity: 0.35, child: Image.asset(_emblem, width: 84, height: 84, excludeFromSemantics: true)),
+          const SizedBox(height: 8),
+          Text(text, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.inkSoft)),
+          if (action != null) ...[const SizedBox(height: 8), action!],
+        ]),
       );
 }

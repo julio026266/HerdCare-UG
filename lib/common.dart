@@ -13,6 +13,7 @@ import 'guides/poultry_data.dart';
 import 'i18n.dart';
 import 'main.dart' show StartScreen;
 import 'offline.dart';
+import 'reminders.dart';
 import 'theme.dart';
 
 SupabaseClient get db => Supabase.instance.client;
@@ -102,6 +103,7 @@ class OfflineBanner extends StatelessWidget {
 }
 
 Future<void> signOut(BuildContext context) async {
+  await Reminders.clearAll();
   await db.auth.signOut();
   if (!context.mounted) return;
   Navigator.of(context).pushAndRemoveUntil(
@@ -838,7 +840,12 @@ class ChatButton extends StatelessWidget {
         isLabelVisible: hasUnread(caseRow),
         backgroundColor: AppColors.emergency,
         smallSize: 10,
-        child: OutlinedButton.icon(
+        child: FilledButton.tonalIcon(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.vetSoft,
+            foregroundColor: AppColors.vetInk,
+            minimumSize: const Size(64, 48),
+          ),
           onPressed: onPressed,
           icon: const Icon(Icons.chat_bubble_outline, size: 18),
           label: Text(tr('Chat')),

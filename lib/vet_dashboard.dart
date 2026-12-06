@@ -229,7 +229,10 @@ class _VetDashboardState extends State<VetDashboard> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      Theme(data: AppTheme.vet, child: Builder(builder: _dashboard)); // vets: violet-blue
+
+  Widget _dashboard(BuildContext context) {
     final uid = db.auth.currentUser?.id;
     final allMine = _cases.where((c) => c['vet_id'] == uid).toList();
     final handled = allMine.where((c) => c['status'] == 'resolved').length;
@@ -246,6 +249,9 @@ class _VetDashboardState extends State<VetDashboard> {
     final title = Theme.of(context).textTheme.titleMedium;
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: AppColors.vet,
+        foregroundColor: Colors.white,
+        titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(color: Colors.white),
         title: const Text('Veterinarian dashboard'),
         actions: [
           PopupMenuButton<String>(
@@ -323,7 +329,7 @@ class _VetDashboardState extends State<VetDashboard> {
                   Text('${tr('Assigned to you')} (${waiting.length})', style: title),
                   Text(tr('Accept to handle the case, or pass it on. Emergencies move to the next vet after 15 minutes.'),
                       style: Theme.of(context).textTheme.bodySmall),
-                  if (waiting.isEmpty) ListTile(title: Text(tr('No new cases for you'))),
+                  if (waiting.isEmpty) EmptyState(tr('No new cases for you')),
                   for (final c in waiting) _caseCard(c),
                   const SizedBox(height: 8),
                   _filters(),

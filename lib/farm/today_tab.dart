@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
+import '../reminders.dart';
 import '../theme.dart';
 import 'emergency_screen.dart';
 
@@ -84,11 +85,21 @@ class _TodayTabState extends State<TodayTab> {
         _workers = workers;
         _loading = false;
       });
+      _syncReminders();
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
       showMsg(context, errorText(e));
     }
+  }
+
+  /// Phone reminders for vaccinations follow the farm's tasks: rebuild them after each load.
+  Future<void> _syncReminders() async {
+    if (Offline.prefs.getBool('reminders_asked') != true) {
+      await Offline.prefs.setBool('reminders_asked', true);
+      await Reminders.askPermission();
+    }
+    await Reminders.syncFarm(_farmId);
   }
 
   // ---------------------------------------------------------------- actions
@@ -297,9 +308,10 @@ class _TodayTabState extends State<TodayTab> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
-          Text('${greeting()}, ${firstName(widget.profile)}', style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 2),
-          Text(fmtDate(todayIso), style: Theme.of(context).textTheme.bodySmall),
+          BrandHeader(
+            title: '${greeting()}, ${firstName(widget.profile)}',
+            subtitle: '${widget.farm['name'] ?? ''} | ${fmtDate(todayIso)}',
+          ),
           const SizedBox(height: 14),
           SizedBox(
             height: 60,
@@ -337,10 +349,7 @@ class _TodayTabState extends State<TodayTab> {
             ),
             TextButton.icon(onPressed: _addTask, icon: const Icon(Icons.add), label: Text(tr('Task'))),
           ]),
-          if (dueGroups.isEmpty)
-            Card(
-                child: ListTile(
-                    leading: const Icon(Icons.check_circle, color: AppColors.pasture), title: Text(tr('All done for today')))),
+          if (dueGroups.isEmpty) EmptyState(tr('All done for today')),
           for (final g in dueGroups) _taskCard(g),
           if (upGroups.isNotEmpty) ...[
             const SizedBox(height: 12),

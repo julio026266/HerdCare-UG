@@ -10,6 +10,7 @@ import 'common.dart';
 import 'farm/farm_home.dart';
 import 'i18n.dart';
 import 'offline.dart';
+import 'reminders.dart';
 import 'theme.dart';
 import 'vet_dashboard.dart';
 
@@ -21,6 +22,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
   await Offline.init();
+  await Reminders.init();
   loadLanguage();
   runApp(const HerdCareApp());
 }
@@ -81,7 +83,8 @@ class _StartScreenState extends State<StartScreen> {
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _countTap,
-        child: SafeArea(
+        child: LogoWatermark(
+          child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
@@ -95,21 +98,27 @@ class _StartScreenState extends State<StartScreen> {
                     textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: AppColors.inkSoft)),
                 const SizedBox(height: 44),
                 FilledButton.icon(
-                  onPressed: () => _open(Role.vet),
-                  icon: const Icon(Icons.medical_services),
-                  label: Text(tr('Veterinarian')),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
                   onPressed: () => _open(Role.farmer),
                   icon: const Icon(Icons.agriculture),
                   label: Text(tr('My farm')),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: AppColors.card,
+                    foregroundColor: AppColors.vet,
+                    side: const BorderSide(color: AppColors.vet, width: 1.5),
+                  ),
+                  onPressed: () => _open(Role.vet),
+                  icon: const Icon(Icons.medical_services),
+                  label: Text(tr('Veterinarian')),
                 ),
                 const SizedBox(height: 24),
                 const LanguageSwitch(),
               ],
             ),
           ),
+        ),
         ),
       ),
     );

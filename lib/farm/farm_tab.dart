@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
+import '../reminders.dart';
 import '../theme.dart';
 
 /// Farm details, GPS location, workers and the work they have done.
@@ -280,6 +281,7 @@ class _FarmTabState extends State<FarmTab> {
             ]),
           ),
         ),
+        ReminderSettingsCard(farmId: _farmId),
         const SizedBox(height: 12),
         // Vets serving this farm's district: reports from this farm go to them first.
         Text(tr('Vets near your farm'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
@@ -391,6 +393,86 @@ class _FarmTabState extends State<FarmTab> {
           OutlinedButton.icon(onPressed: widget.onAddFarm, icon: const Icon(Icons.add), label: const Text('Add another farm'))
         else
           OutlinedButton.icon(onPressed: _leave, icon: const Icon(Icons.exit_to_app), label: const Text('Leave this farm')),
+      ]),
+    );
+  }
+}
+
+/// Phone reminders for this farm's vaccinations (saved on this phone).
+class ReminderSettingsCard extends StatefulWidget {
+  final String farmId;
+  const ReminderSettingsCard({super.key, required this.farmId});
+
+  @override
+  State<ReminderSettingsCard> createState() => _ReminderSettingsCardState();
+}
+
+class _ReminderSettingsCardState extends State<ReminderSettingsCard> {
+  late ReminderSettings _s = Reminders.settings;
+
+  Future<void> _set(ReminderSettings s) async {
+    setState(() => _s = s);
+    if (s.on) await Reminders.askPermission();
+    await Reminders.save(s, farmId: widget.farmId);
+  }
+
+  ReminderSettings _with({bool? on, int? hour, int? minute, bool? eve, bool? all}) => ReminderSettings(
+        on: on ?? _s.on,
+        hour: hour ?? _s.hour,
+        minute: minute ?? _s.minute,
+        eveBefore: eve ?? _s.eveBefore,
+        allTasks: all ?? _s.allTasks,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final time = TimeOfDay(hour: _s.hour, minute: _s.minute);
+    return Card(
+      child: Column(children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.notifications_active_outlined, color: AppColors.pasture),
+          title: Text(tr('Vaccination reminders on this phone')),
+          subtitle: Text(tr('Rings on the day a vaccine or dewormer is due, even with no internet')),
+          value: _s.on,
+          onChanged: (v) => _set(_with(on: v)),
+        ),
+        if (_s.on) ...[
+          ListTile(
+            leading: const Icon(Icons.schedule),
+            title: Text(tr('Morning reminder time')),
+            trailing: Text(time.format(context), style: const TextStyle(fontWeight: FontWeight.w700)),
+            onTap: () async {
+              final t = await showTimePicker(context: context, initialTime: time);
+              if (t != null) await _set(_with(hour: t.hour, minute: t.minute));
+            },
+          ),
+          SwitchListTile(
+            title: Text(tr('Also remind me the evening before')),
+            subtitle: Text(tr('At 6:30 pm, to get the vaccine ready')),
+            value: _s.eveBefore,
+            onChanged: (v) => _set(_with(eve: v)),
+          ),
+          SwitchListTile(
+            title: Text(tr('Remind me of all farm tasks')),
+            subtitle: Text(tr('Off: vaccines, deworming and iron injections only')),
+            value: _s.allTasks,
+            onChanged: (v) => _set(_with(all: v)),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: TextButton.icon(
+                onPressed: () async {
+                  await Reminders.askPermission();
+                  await Reminders.test();
+                },
+                icon: const Icon(Icons.notifications_none),
+                label: Text(tr('Send a test reminder')),
+              ),
+            ),
+          ),
+        ],
       ]),
     );
   }
