@@ -53,7 +53,7 @@ jobs:
         run: flutter pub get
 
       - name: App icon
-        run: dart run flutter_launcher_icons
+        run: dart run flutter_launcher_icons -f tools/ci/launcher_icons_android.yaml
 
       - name: Check the code (errors fail the build; warnings are listed)
         run: flutter analyze --no-fatal-infos --no-fatal-warnings

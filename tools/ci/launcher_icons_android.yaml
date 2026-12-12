@@ -1,0 +1,8 @@
+# Android-only app icon settings for the GitHub test build (the build has no ios/ folder).
+# Same images as the flutter_launcher_icons section in pubspec.yaml.
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: false
+  image_path: "assets/icon/herdcare_icon.png"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/icon/herdcare_icon_foreground.png"
