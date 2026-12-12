@@ -84,6 +84,22 @@ if "desugar_jdk_libs" not in g:
 
 gradle.write_text(g)
 
+# ---------------------------------------------------------------- root gradle
+# Android lint's release check ("lintVital") crashes on the image_picker plugin's Java docs
+# (a bug in lint, not in the app). Skip that check in the test build.
+root_gradle = root / "build.gradle.kts"
+rg = root_gradle.read_text()
+if "lintVital" not in rg:
+    rg += """
+// HerdCare test build: skip Android lint's release check (it crashes on a plugin's sources).
+subprojects {
+    tasks.configureEach {
+        if (name.startsWith("lintVital")) enabled = false
+    }
+}
+"""
+    root_gradle.write_text(rg)
+
 print("Android configured:")
 print("  permissions added:", len(missing))
-print("  minSdk 24, desugaring on, app name HerdCare UG")
+print("  minSdk 24, desugaring on, app name HerdCare UG, release lint check off")
