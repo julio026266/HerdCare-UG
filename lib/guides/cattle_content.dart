@@ -5,7 +5,7 @@
 //   Goopy & Gakige (eds.), Smallholder Dairy Farmer Training Manual, ILRI Manual 24 (2016)
 //                                                 - feeding, water, breeding, calving, calves,
 //                                                   vaccines, deworming, tick control, records
-// The same calendar is in the database (schedule_templates, migration 20261212150000).
+// The same calendar is in the database (schedule_templates, migration 20261212151149).
 import 'package:flutter/material.dart';
 
 import 'goat_sheep_content.dart' show BreedingEvent, LifeStage;
