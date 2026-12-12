@@ -115,12 +115,34 @@ class AppTheme {
     // Type scale (body 16, readable outdoors). Falls back to the system font if the
     // font cannot be fetched yet (first start without internet).
     final base = ThemeData(useMaterial3: true, colorScheme: scheme).textTheme;
-    TextTheme text;
-    try {
-      text = GoogleFonts.getTextTheme('Atkinson Hyperlegible', base);
-    } catch (_) {
-      text = base;
+    // Atkinson on every style, one TextStyle at a time. (GoogleFonts.getTextTheme returns a
+    // TextTheme from the separate material_ui package on Flutter 3.50+, which does not fit ThemeData.)
+    TextStyle? body(TextStyle? t) {
+      if (t == null) return null;
+      try {
+        return GoogleFonts.getFont('Atkinson Hyperlegible', textStyle: t);
+      } catch (_) {
+        return t;
+      }
     }
+
+    TextTheme text = base.copyWith(
+      displayLarge: body(base.displayLarge),
+      displayMedium: body(base.displayMedium),
+      displaySmall: body(base.displaySmall),
+      headlineLarge: body(base.headlineLarge),
+      headlineMedium: body(base.headlineMedium),
+      headlineSmall: body(base.headlineSmall),
+      titleLarge: body(base.titleLarge),
+      titleMedium: body(base.titleMedium),
+      titleSmall: body(base.titleSmall),
+      bodyLarge: body(base.bodyLarge),
+      bodyMedium: body(base.bodyMedium),
+      bodySmall: body(base.bodySmall),
+      labelLarge: body(base.labelLarge),
+      labelMedium: body(base.labelMedium),
+      labelSmall: body(base.labelSmall),
+    );
     // Headings and screen titles in Lexend (friendly, very readable); everything else Atkinson.
     TextStyle? heading(TextStyle? t) {
       if (t == null) return null;
