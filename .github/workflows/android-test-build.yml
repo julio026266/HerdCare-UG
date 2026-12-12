@@ -36,7 +36,10 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          # pubspec.yaml pins packages for Dart 3.9, which is Flutter 3.35. Newer Flutter (3.50+)
+          # moved the Material text styles into a separate package that google_fonts 9.0.0 does not match.
           channel: stable
+          flutter-version: 3.35.x
           cache: true
 
       - name: Flutter version
