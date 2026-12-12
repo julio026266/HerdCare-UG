@@ -12,7 +12,7 @@ and see the farms their owner added them to.
 - **Today screen**: greeting, district disease alerts, cows to milk and litres expected,
   broiler batch day, animals due to give birth, and the day's tasks with one-tap DONE.
 - **Health schedules** are created automatically when an animal is added
-  (e.g. broiler vaccines on day 1, 7, 14 and 21; FMD and lumpy skin for cattle; PPR for
+  (e.g. broiler vaccines on day 1, 7, 14 and 21; the calf plan, tick spraying and FMD for cattle; PPR for
   goats and sheep; rabies for dogs and cats; deworming). Recording a pregnancy sets the
   due date, a birth adds piglet iron injection or rabbit weaning, and a treatment adds a
   "check in 3 days" reminder.
@@ -55,6 +55,30 @@ and see the farms their owner added them to.
     Uganda, housing, feeding, breeding, kidding, kid rearing, health checks, a 21-disease table,
     the calendar, biosecurity, records, sheep). The guide is also on the Records tab and in the
     vet dashboard's guides menu.
+- **Cattle (MAAIF and ILRI)**: calendars, breeding predictions and a guide from MAAIF's *Guidelines for
+  Infection Prevention and Appropriate Antimicrobial Use: Cattle* (2021), MAAIF's *Case Definitions for Priority
+  Animal Diseases in Uganda* (2024) and the ILRI *Smallholder Dairy Farmer Training Manual* (Manual 24, 2016).
+  Calf vaccine ages follow ILRI Manual 24; MAAIF leaves the programme to each farm's vet, so every vaccine
+  note says to follow the district vet.
+  - **From birth** (needs the date of birth): navel and colostrum (3 litres within 2 hours, 4 within 6), calf milk
+    (about 4-5 litres a day) and scours drink, FMD at 1 and 2 months, lumpy skin and ECF immunisation (ITM) at
+    1 month, deworming at 2 months, weaning check at 12 weeks, anthrax and black quarter at 3 months, brucellosis
+    S19 for heifer calves at 3 months and a "big enough to serve?" check at 15 months.
+  - **Every animal**: tick spraying every week, foot care every 2 weeks (from 6 months), deworming every 3 months
+    (from 5 months), FMD every 6 months (from 8 months), lumpy skin, anthrax/black quarter and CBPP (where the vet
+    advises) yearly, and a monthly CMT mastitis test for cows from 2 years. An adult added without a birth date
+    gets no calf plan.
+  - **Each pregnancy** (from a recorded service or AI): heat check at 21 days with heat signs and the AM/PM rule,
+    vet pregnancy test (PD) at 7 weeks, dry off 60 days before, steaming up 4 weeks before, calving pen 2 weeks
+    before, due date (283 days), weaning at 90 days, and "serve again" from 60 days (AI at 50-75 days; no heat by
+    60 days means a vet check). Every task carries how to do it.
+  - The cow's page has a **stage card** (newborn calf, young calf, weaner, heifer or young bull, adult cow or
+    breeding bull, or pregnant with a progress bar) with links to its **health calendar**, the **breeding planner**
+    (pick a service date or the calving date you want) and the **Cattle guide**: breeds, housing and manure, feeding
+    and water, heat and AI, dry period and calving, calf rearing, milking and mastitis, health checks, a disease
+    table (24 diseases from the MAAIF case definitions, zoonoses marked), ticks and acaricide resistance, the
+    calendar, biosecurity and safe medicine use, and records. The guide is also on the Records tab and in the vet
+    dashboard's guides menu.
 - **Vaccination reminders on the phone**: every pending vaccination, deworming and iron
   injection becomes a phone notification: the evening before (18:30, "Tomorrow: ..."), the
   morning it is due (07:00 by default, "Today: ..."), and the next morning for anything late.
@@ -166,6 +190,7 @@ cancels the predicted pregnancy.
 
 Run the tests: paste `supabase/tests/date_engine_test.sql` into the Supabase SQL Editor.
 It ends with "ALL 28 TESTS PASSED (everything rolled back)".
+The cattle calendar has its own test, `supabase/tests/cattle_calendar_test.sql` (19 checks, all `t`).
 
 ### Offline
 

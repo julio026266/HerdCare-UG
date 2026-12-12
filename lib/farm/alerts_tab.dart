@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../case_report.dart';
 import '../common.dart';
+import '../guides/cattle_guide.dart';
 import '../guides/goat_sheep_guide.dart';
 import '../guides/poultry_guide.dart';
 import '../i18n.dart';
@@ -268,6 +269,17 @@ class _AlertsTabState extends State<AlertsTab> {
       if (_cases.isEmpty) const ListTile(title: Text('No reports yet')),
       for (final c in _cases) _caseTile(c),
       const SizedBox(height: 8),
+      // Cattle guide: calf rearing, breeding planner, milking, diseases and the health calendar.
+      Card(
+        color: AppColors.pastureSoft,
+        child: ListTile(
+          leading: const SpeciesIcon('Cattle', size: 44),
+          title: Text(tr('Cattle guide'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(tr('Calf care, breeding planner, milking, diseases, vaccination calendar')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => CattleGuideScreen.open(context),
+        ),
+      ),
       // MAAIF poultry guide and vaccination calendars.
       Card(
         color: AppColors.pastureSoft,
