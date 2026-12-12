@@ -272,6 +272,18 @@ lib/farm/farm_tab.dart     farm details, location, reminder settings, workers, w
 lib/farm/emergency_screen.dart
 ```
 
+## Test builds (Android APK)
+
+GitHub builds an installable test app on every push to `main` that changes the app
+(`.github/workflows/android-test-build.yml`), and on demand from the **Actions** tab
+(**Android test build** > **Run workflow**). It generates the Android project, applies the
+Android setup below (`tools/ci/configure_android.py`), makes the app icon, checks the code
+(`flutter analyze`), runs the unit tests in `test/` and builds the APK.
+
+Download it from the repo's **Releases** page (pre-release "HerdCare UG test build N") on an
+Android phone (Android 7 or newer) and allow installing from your browser when asked. Test builds
+are signed with a debug key, so they are for testing, not for the Play Store.
+
 ## Run the app
 
 Generate the platform folders once, then run:
