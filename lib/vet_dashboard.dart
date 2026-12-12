@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'case_chat.dart';
 import 'common.dart';
+import 'guides/cattle_guide.dart';
 import 'guides/goat_sheep_guide.dart';
 import 'guides/poultry_guide.dart';
 import 'i18n.dart';
@@ -257,8 +258,16 @@ class _VetDashboardState extends State<VetDashboard> {
           PopupMenuButton<String>(
             tooltip: tr('Guides'),
             icon: const Icon(Icons.menu_book),
-            onSelected: (g) => g == 'poultry' ? PoultryGuideScreen.open(context) : GoatSheepGuideScreen.open(context),
+            onSelected: (g) => switch (g) {
+              'poultry' => PoultryGuideScreen.open(context),
+              'cattle' => CattleGuideScreen.open(context),
+              _ => GoatSheepGuideScreen.open(context),
+            },
             itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'cattle',
+                child: ListTile(leading: const SpeciesIcon('Cattle', size: 30), title: Text(tr('Cattle guide'))),
+              ),
               PopupMenuItem(
                 value: 'poultry',
                 child: ListTile(leading: const SpeciesIcon('Layers', size: 30), title: Text(tr('Poultry guide'))),

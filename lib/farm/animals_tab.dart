@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../case_report.dart';
 import '../common.dart';
+import '../guides/cattle_guide.dart';
 import '../guides/goat_sheep_guide.dart';
 import '../guides/poultry_guide.dart';
 import '../i18n.dart';
@@ -567,6 +568,8 @@ class _AnimalDetailScreenState extends State<AnimalDetailScreen> {
                 if (isFlock(_species)) ...[const SizedBox(height: 8), PoultryThisWeekCard(_a)],
                 // Goats and sheep: life stage or pregnancy, what to do now, calendar and breeding planner.
                 if (_species == 'Goat' || _species == 'Sheep') ...[const SizedBox(height: 8), GoatSheepStageCard(_a)],
+                // Cattle: calf stage, heifer or cow (or pregnancy), what to do now, calendar and breeding planner.
+                if (_species == 'Cattle') ...[const SizedBox(height: 8), CattleStageCard(_a)],
                 const SizedBox(height: 12),
                 Row(children: [
                   Expanded(

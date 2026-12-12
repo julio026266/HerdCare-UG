@@ -87,6 +87,7 @@ String ageLabel(int days) {
 String everyLabel(int days) => switch (days) {
       7 => tr('Every week'),
       14 => tr('Every 2 weeks'),
+      30 => tr('Every month'),
       90 => tr('Every 3 months'),
       182 || 183 => tr('Twice a year'),
       365 => tr('Once a year'),

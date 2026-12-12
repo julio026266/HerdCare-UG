@@ -79,8 +79,8 @@ insert into public.__t (name, ok) select 'lamb: lamb wording, no disbud, no CCPP
   and not exists (select 1 from tk where tag = 'LAMB-F' and (title like 'Disbud%' or title like 'CCPP%' or title like '%kid%'));
 
 -- Other species unchanged
-insert into public.__t (name, ok) select 'cattle still get their 3 template tasks',
-  (select count(*) from tk where tag = 'COW-1' and source = 'template') = 3;
+insert into public.__t (name, ok) select 'cattle get their 8 adult routines (cattle calendar)',
+  (select count(*) from tk where tag = 'COW-1' and source = 'template') = 8;
 insert into public.__t (name, ok) select 'broiler flock without hatch date still gets its calendar',
   (select count(*) from tk where tag = 'BR-1' and source = 'template') > 0;
 

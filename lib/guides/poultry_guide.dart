@@ -5,6 +5,7 @@ import '../common.dart';
 import '../i18n.dart';
 import '../offline.dart';
 import '../theme.dart';
+import 'cattle_guide.dart';
 import 'goat_sheep_guide.dart';
 import 'poultry_data.dart';
 import 'poultry_guide_content.dart';
@@ -117,14 +118,18 @@ class GuideSectionScreen extends StatelessWidget {
                   ]),
                 ),
               GCalendar(:final species) => OutlinedButton.icon(
-                  onPressed: () => species == 'Goat' || species == 'Sheep'
-                      ? GoatSheepCalendarScreen.open(context, species: species)
-                      : VaccinationCalendarScreen.open(context, species: species),
+                  onPressed: () => species == 'Cattle'
+                      ? CattleCalendarScreen.open(context)
+                      : species == 'Goat' || species == 'Sheep'
+                          ? GoatSheepCalendarScreen.open(context, species: species)
+                          : VaccinationCalendarScreen.open(context, species: species),
                   icon: const Icon(Icons.calendar_month),
                   label: Text('${tr('Vaccination calendar')}: ${tr(species)}'),
                 ),
               GPlanner(:final species) => FilledButton.icon(
-                  onPressed: () => BreedingPlannerScreen.open(context, species: species),
+                  onPressed: () => species == 'Cattle'
+                      ? CattleBreedingPlannerScreen.open(context)
+                      : BreedingPlannerScreen.open(context, species: species),
                   icon: const Icon(Icons.event_available),
                   label: Text('${tr('Breeding planner')}: ${tr(species)}'),
                 ),
